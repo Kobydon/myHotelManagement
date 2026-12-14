@@ -1,0 +1,546 @@
+<div class="report-container" *blockUI="'loading'">
+
+  <!-- ============================================================
+       HEADER
+       ============================================================ -->
+  <div class="report-header">
+    <div class="header-content">
+      <div class="company-info">
+        <h1>🏢 Assempahfie Graphics</h1>
+        <p class="company-tagline">Premium Printing &amp; Graphics Services</p>
+        <p class="company-details">
+          📍 Kokomlemle, Accra | 📞 0243210009 | 📧 asempahfie@gmail.com
+        </p>
+      </div>
+      <div class="report-title">
+        <h2>🖨️ Print-Out / Production Report</h2>
+        <p>Generated on: {{ getCurrentDateTime() }}</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       FILTERS
+       ============================================================ -->
+  <div class="filter-section card">
+    <div class="card-header" (click)="showFilters = !showFilters">
+      <h5><i class="fa fa-filter"></i> Filters</h5>
+      <i class="fa" [ngClass]="{'fa-chevron-down': !showFilters, 'fa-chevron-up': showFilters}"></i>
+    </div>
+
+    <div class="card-body" *ngIf="showFilters">
+      <form [formGroup]="reportForm" class="filter-form">
+
+        <!-- Quick ranges -->
+        <div class="quick-range-bar">
+          <span class="quick-range-label"><i class="fa fa-clock-o"></i> Quick Range:</span>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'daily'"   (click)="setDateRange('daily')"><i class="fa fa-calendar-day"></i> Daily</button>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'weekly'"  (click)="setDateRange('weekly')"><i class="fa fa-calendar-week"></i> Weekly</button>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'monthly'" (click)="setDateRange('monthly')"><i class="fa fa-calendar"></i> Monthly</button>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'yearly'"  (click)="setDateRange('yearly')"><i class="fa fa-calendar-check-o"></i> Yearly</button>
+        </div>
+
+        <div class="range-hint" *ngIf="selectedRangePreset">
+          <i class="fa fa-info-circle"></i>
+          Showing <strong>{{ selectedRangePreset | titlecase }}</strong> report:
+          {{ dateFrom | date:'dd MMM yyyy' }} → {{ dateTo | date:'dd MMM yyyy' }}
+        </div>
+
+        <!-- Date + operator row -->
+        <div class="form-row">
+          <div class="form-group">
+            <label><i class="fa fa-calendar"></i> Date From</label>
+            <input type="date" class="form-control" formControlName="date_from"
+                   (change)="onManualDateChange()">
+          </div>
+
+          <div class="form-group">
+            <label><i class="fa fa-calendar"></i> Date To</label>
+            <input type="date" class="form-control" formControlName="date_to"
+                   (change)="onManualDateChange()">
+          </div>
+
+          <div class="form-group">
+            <label><i class="fa fa-user-cog"></i> Printed By (Operator)</label>
+            <select class="form-control"
+                    [ngModel]="selectedOperatorFilter"
+                    (ngModelChange)="onOperatorChange($event)"
+                    [ngModelOptions]="{standalone: true}">
+              <option value="">All Operators</option>
+              <option *ngFor="let op of operators" [value]="op">{{ op }}</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Department + status row -->
+        <div class="form-row">
+          <div class="form-group">
+            <label><i class="fa fa-building"></i> Department (Category)</label>
+            <select class="form-control"
+                    [ngModel]="selectedDepartment"
+                    (ngModelChange)="onDepartmentChange($event)"
+                    [ngModelOptions]="{standalone: true}">
+              <option *ngFor="let dept of departments" [value]="dept.value">{{ dept.label }}</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label><i class="fa fa-flag"></i> Order Status</label>
+            <select class="form-control" formControlName="status">
+              <option *ngFor="let s of statusOptions" [value]="s.value">{{ s.label }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-summary"
+             *ngIf="selectedOperatorFilter || (selectedDepartment && selectedDepartment !== 'all')">
+          <i class="fa fa-filter"></i>
+          <span *ngIf="selectedOperatorFilter">
+            Operator: <strong>{{ selectedOperatorFilter }}</strong>
+            <button type="button" class="btn btn-link btn-sm p-0 ms-2"
+                    (click)="resetOperatorFilter()">Clear</button>
+          </span>
+          <span *ngIf="selectedDepartment && selectedDepartment !== 'all'" class="ms-3">
+            Category: <strong>{{ getCategoryLabel(selectedDepartment) }}</strong>
+            <button type="button" class="btn btn-link btn-sm p-0 ms-2"
+                    (click)="onDepartmentChange('all')">Clear</button>
+          </span>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="button" (click)="generateReport()">
+            <i class="fa fa-search"></i> Generate Report
+          </button>
+          <button class="btn btn-secondary" type="button" (click)="clearFilters()">
+            <i class="fa fa-times"></i> Clear
+          </button>
+          <button class="btn btn-secondary" type="button" (click)="goBack()">
+            <i class="fa fa-arrow-left"></i> Back
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       QUICK STATS — production focused
+       ============================================================ -->
+  <div class="stats-grid" *ngIf="filteredData.length > 0">
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-tasks"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ totalJobs }}</div>
+        <div class="stat-label">Total Jobs Printed</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-cubes"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ totalQuantity | number }}</div>
+        <div class="stat-label">Total Quantity</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-users"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ totalOperators }}</div>
+        <div class="stat-label">Operators</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-shopping-cart"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ totalOrders }}</div>
+        <div class="stat-label">Orders</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-money"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">₵{{ totalRevenue | number:'1.2-2' }}</div>
+        <div class="stat-label">Production Value</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-calculator"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">₵{{ averagePerJob | number:'1.2-2' }}</div>
+        <div class="stat-label">Avg Value / Job</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       OPERATOR PERFORMANCE
+       ============================================================ -->
+  <div class="attendant-breakdown" *ngIf="filteredData.length > 0">
+    <div class="attendant-header" (click)="showOperatorSummary = !showOperatorSummary">
+      <div class="header-left">
+        <i class="fa fa-user-cog"></i>
+        <h4>👷 Operator / Printer Performance</h4>
+        <span class="badge">{{ operatorStats.length }} Operators</span>
+        <span class="badge-secondary" *ngIf="selectedOperatorFilter">
+          Filtered: {{ selectedOperatorFilter }}
+          <i class="fa fa-times-circle" (click)="resetOperatorFilter(); $event.stopPropagation()"
+             style="cursor:pointer;margin-left:5px;"></i>
+        </span>
+      </div>
+      <div class="header-right">
+        <span class="total-badge">{{ totalJobs }} jobs · {{ totalQuantity | number }} pcs</span>
+        <i class="fa" [ngClass]="{'fa-chevron-down': !showOperatorSummary, 'fa-chevron-up': showOperatorSummary}"></i>
+      </div>
+    </div>
+
+    <div class="attendant-body" *ngIf="showOperatorSummary">
+      <div class="attendant-grid">
+        <div *ngFor="let op of operatorStats"
+             class="attendant-card"
+             [class.active]="selectedOperatorFilter === op.name">
+          <div class="attendant-card-header">
+            <div class="avatar"><i class="fa fa-user-circle"></i></div>
+            <div class="attendant-info">
+              <h5 class="attendant-name">{{ op.name }}</h5>
+              <span class="order-count">{{ op.orders }} order(s) · {{ op.jobs }} job(s)</span>
+            </div>
+            <div class="performance-badge" [ngClass]="{
+                'excellent': op.jobs >= 20,
+                'good': op.jobs >= 10 && op.jobs < 20,
+                'needs-improvement': op.jobs < 10
+              }">
+              {{ op.quantity | number }} pcs
+            </div>
+          </div>
+
+          <div class="attendant-stats">
+            <div class="stat-row">
+              <div class="stat">
+                <span class="stat-icon">🖨️</span>
+                <div>
+                  <span class="stat-label-small">Jobs</span>
+                  <span class="stat-amount">{{ op.jobs }}</span>
+                </div>
+              </div>
+              <div class="stat">
+                <span class="stat-icon">📦</span>
+                <div>
+                  <span class="stat-label-small">Quantity</span>
+                  <span class="stat-amount">{{ op.quantity | number }}</span>
+                </div>
+              </div>
+              <div class="stat">
+                <span class="stat-icon">💰</span>
+                <div>
+                  <span class="stat-label-small">Value</span>
+                  <span class="stat-amount">₵{{ op.revenue | number:'1.2-2' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="progress-container">
+            <div class="progress-label">
+              <span>Categories printed</span>
+              <span>{{ op.categoryLabelList.length }}</span>
+            </div>
+            <div class="category-chips">
+              <span *ngFor="let cat of op.categoryLabelList" class="mini-chip">{{ cat }}</span>
+            </div>
+          </div>
+
+          <button class="btn-view-details" (click)="filterByOperator(op.name)">
+            <i class="fa fa-eye"></i> View Jobs
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="operatorStats.length === 0" class="no-attendants">
+        <i class="fa fa-user-cog fa-3x"></i>
+        <p>No operator data available for this period</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       CATEGORY BREAKDOWN
+       ============================================================ -->
+  <div class="category-breakdown" *ngIf="categoryStats.length > 0">
+    <div class="category-header">
+      <div class="header-left">
+        <i class="fa fa-pie-chart"></i>
+        <h4>📊 Category Breakdown</h4>
+        <span class="badge">{{ categoryStats.length }} categories</span>
+      </div>
+      <div class="header-right">
+        <span class="hint-text"><i class="fa fa-info-circle"></i> Click a card to filter</span>
+      </div>
+    </div>
+
+    <div class="category-grid">
+      <div class="category-card"
+           *ngFor="let c of categoryStats"
+           [class.active]="selectedDepartment === c.key"
+           (click)="onDepartmentChange(c.key)">
+        <div class="category-card-header">
+          <div class="category-name">{{ c.label }}</div>
+          <div class="category-count">{{ c.jobs }} job{{ c.jobs !== 1 ? 's' : '' }}</div>
+        </div>
+        <div class="category-card-body">
+          <div class="metric-row">
+            <span class="metric-label">Quantity</span>
+            <span class="metric-value">{{ c.quantity | number }}</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-label">Value</span>
+            <span class="metric-value">₵{{ c.revenue | number:'1.2-2' }}</span>
+          </div>
+        </div>
+        <div class="category-card-footer">
+          <i class="fa fa-filter"></i>
+          {{ selectedDepartment === c.key ? 'Filtered' : 'Click to filter' }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       DAILY BREAKDOWN
+       ============================================================ -->
+  <div class="category-breakdown" *ngIf="dailyStats.length > 1">
+    <div class="category-header" (click)="showDailySummary = !showDailySummary">
+      <div class="header-left">
+        <i class="fa fa-calendar"></i>
+        <h4>📅 Daily Production</h4>
+        <span class="badge">{{ dailyStats.length }} days</span>
+      </div>
+      <div class="header-right">
+        <i class="fa" [ngClass]="{'fa-chevron-down': !showDailySummary, 'fa-chevron-up': showDailySummary}"></i>
+      </div>
+    </div>
+
+    <div class="table-responsive" *ngIf="showDailySummary">
+      <table class="orders-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Jobs</th>
+            <th>Quantity</th>
+            <th>Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let d of dailyStats">
+            <td>{{ d.date | date:'dd MMM yyyy' }}</td>
+            <td>{{ d.jobs }}</td>
+            <td>{{ d.quantity | number }}</td>
+            <td class="amount">₵{{ d.revenue | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       SEARCH + ACTIONS
+       ============================================================ -->
+  <div class="action-bar" *ngIf="filteredData.length > 0">
+    <div class="search-box">
+      <i class="fa fa-search"></i>
+      <input type="text" placeholder="Search by order, customer, item, operator..."
+             (input)="onSearchChange($event)" class="form-control">
+    </div>
+    <div class="action-buttons">
+      <button class="btn btn-success" (click)="exportToExcel()">
+        <i class="fa fa-file-excel-o"></i> Excel
+      </button>
+      <button class="btn btn-primary" (click)="printReport()">
+        <i class="fa fa-print"></i> Print
+      </button>
+      <button class="btn btn-danger" (click)="downloadPDF()">
+        <i class="fa fa-file-pdf-o"></i> PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       PRINTABLE CONTENT
+       ============================================================ -->
+  <div id="reportContent" *ngIf="filteredData.length > 0; else noData">
+
+    <div class="report-print-header">
+      <h1>Assempahfie Graphics</h1>
+      <h3>Print-Out / Production Report</h3>
+      <p>Period: {{ dateFrom | date:'dd/MM/yyyy' }} — {{ dateTo | date:'dd/MM/yyyy' }}</p>
+    </div>
+
+    <div class="summary-cards">
+      <div class="summary-card">
+        <div class="summary-value">{{ totalJobs }}</div>
+        <div class="summary-label">Jobs Printed</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-value">{{ totalQuantity | number }}</div>
+        <div class="summary-label">Pieces Printed</div>
+      </div>
+      <div class="summary-card" style="border-left-color:#3498db;">
+        <div class="summary-value" style="color:#3498db;">{{ totalOperators }}</div>
+        <div class="summary-label">Operators</div>
+      </div>
+      <div class="summary-card" style="border-left-color:#27ae60;">
+        <div class="summary-value" style="color:#27ae60;">₵{{ totalRevenue | number:'1.2-2' }}</div>
+        <div class="summary-label">Production Value</div>
+      </div>
+    </div>
+
+    <!-- Operator breakdown (print) -->
+    <div class="department-breakdown" *ngIf="operatorStats.length > 0">
+      <h4><i class="fa fa-user-cog"></i> Operator Breakdown</h4>
+      <table class="orders-table">
+        <thead>
+          <tr>
+            <th>Operator</th>
+            <th>Orders</th>
+            <th>Jobs</th>
+            <th>Quantity</th>
+            <th>Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let o of operatorStats">
+            <td>{{ o.name }}</td>
+            <td>{{ o.orders }}</td>
+            <td>{{ o.jobs }}</td>
+            <td>{{ o.quantity | number }}</td>
+            <td class="amount">₵{{ o.revenue | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Category breakdown (print) -->
+    <div class="department-breakdown" *ngIf="categoryStats.length > 0">
+      <h4><i class="fa fa-pie-chart"></i> Category Breakdown</h4>
+      <div class="department-chips">
+        <span *ngFor="let c of categoryStats" class="dept-chip">
+          {{ c.label }}: {{ c.jobs }} jobs · {{ c.quantity | number }} pcs
+        </span>
+      </div>
+    </div>
+
+    <!-- Orders table -->
+    <div class="table-responsive">
+      <table class="orders-table">
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Customer</th>
+            <th>Items</th>
+            <th>Qty</th>
+            <th>Categories</th>
+            <th>Printed By</th>
+            <th>Status</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let order of filteredData; trackBy: trackByOrderId">
+            <tr (click)="toggleOrderExpand(order.id)"
+                [class.expanded]="isOrderExpanded(order.id)"
+                class="order-row">
+              <td><strong>#{{ order.id }}</strong></td>
+              <td>{{ order.customer || 'Walk-in' }}</td>
+              <td>{{ order.items?.length || 0 }}</td>
+              <td>{{ getTotalItems(order) }}</td>
+              <td>
+                <span *ngFor="let dept of getDepartmentBadges(order)" class="dept-badge">
+                  {{ dept }}
+                </span>
+              </td>
+              <td>
+                <ng-container *ngFor="let op of order.items; let i = index">
+                  <span *ngIf="getOperator(op) && (i === 0 || getOperator(op) !== getOperator(order.items[i-1]))"
+                        class="operator-badge">
+                    {{ getOperator(op) }}
+                  </span>
+                </ng-container>
+              </td>
+              <td>
+                <span class="status-badge" [ngClass]="getStatusClass(order)">
+                  <i class="fa" [ngClass]="getStatusIcon(order.paid_status)"></i>
+                  {{ order.paid_status || order.status || 'N/A' }}
+                </span>
+              </td>
+              <td>{{ order.created_at | date:'dd/MM/yy HH:mm' }}</td>
+            </tr>
+
+            <tr *ngIf="isOrderExpanded(order.id)" class="expanded-row">
+              <td colspan="8">
+                <div class="expanded-content">
+                  <h5>Order #{{ order.id }} — Printed Items</h5>
+                  <table class="items-detail-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Qty</th>
+                        <th>Unit Price</th>
+                        <th>Printed By</th>
+                        <th>Line Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr *ngFor="let item of order.items; trackBy: trackByItemId">
+                        <td>{{ item.name || item.item_name }}</td>
+                        <td>{{ item.description || 'N/A' }}</td>
+                        <td>{{ getCategoryLabel(getItemCategory(item)) }}</td>
+                        <td>{{ item.qty }}</td>
+                        <td>₵{{ item.price | number:'1.2-2' }}</td>
+                        <td>
+                          <span class="operator-badge">{{ getOperatorLabel(item) }}</span>
+                        </td>
+                        <td>₵{{ (item.price * item.qty) | number:'1.2-2' }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div class="order-note" *ngIf="order.note">
+                    <strong>Note:</strong> {{ order.note }}
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+        <tfoot>
+          <tr class="total-row">
+            <td colspan="2"><strong>TOTALS</strong></td>
+            <td><strong>{{ totalJobs }}</strong> jobs</td>
+            <td><strong>{{ totalQuantity | number }}</strong></td>
+            <td colspan="2"></td>
+            <td colspan="2"><strong>₵{{ totalRevenue | number:'1.2-2' }}</strong></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="report-footer">
+      <p>Generated by: <strong>{{ user?.[0]?.firstname || '' }} {{ user?.[0]?.lastname || '' }}</strong></p>
+      <p>Date: {{ getCurrentDateTime() }}</p>
+      <p class="signature">Production Manager Signature: __________________________</p>
+    </div>
+  </div>
+
+  <!-- No data -->
+  <ng-template #noData>
+    <div class="no-data">
+      <i class="fa fa-inbox fa-4x"></i>
+      <h3>No Print Jobs Found</h3>
+      <p>Select a date range and click "Generate Report" to view print-out data.</p>
+    </div>
+  </ng-template>
+</div>

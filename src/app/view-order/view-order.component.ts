@@ -397,7 +397,7 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
   async loadHeldOrders() {
     try {
       // this.isLoading = true;
-      const res = await this.guestService.getHeldOrders();
+      const res = await this.guestService.getHeldOrders(true);
       
       if (res && Array.isArray(res)) {
         let parsedOrders = res.map(order => {
@@ -443,7 +443,7 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
    */
   async loadProcessedOrders() {
     try {
-      const res = await this.guestService.getHeldaOrders();
+      const res = await this.guestService.getHeldaOrders(true);
       
       if (res && Array.isArray(res)) {
         let parsedOrders = res.map(order => {
@@ -592,7 +592,7 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
   /**
    * Confirm order with name - Reset all checkboxes
    */
-  confirmOrderWithName(orderId: any): void {
+  confirmOrderWithName(orderId: any, orderNumber: any): void {
     const order = this.itemList.find(o => o.id === orderId);
 
     if (!order) {
@@ -913,7 +913,7 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
             
             <div class="label-order">ORDER STICKER</div>
             
-            <div class="order-number">#${order.id}</div>
+            <div class="order-number">#${order.order_number || order.id}</div>
             
             <div class="divider"></div>
             
@@ -1004,6 +1004,47 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
 
   // ===================== ATTACHMENT METHODS =====================
 
+  // ===================== FILES ON DEMAND =====================
+  // The job lists are loaded "light" (file names only, so they load fast). A file's
+  // contents are fetched from the server the first time someone opens or downloads it.
+
+  /** True when this file is listed but its contents have not been fetched yet. */
+  needsData(f: any): boolean {
+    return !!f && !!f.has_data && !(f.base64 || f.data || f.url);
+  }
+
+  /** Fetch the contents of the given (listed) files. Returns true when all are ready. */
+  async fetchFileData(files: any[]): Promise<boolean> {
+    const missing = (files || []).filter(f => this.needsData(f));
+    if (!missing.length) return true;
+    this.toastr.info('Getting the file…', '', { timeOut: 1500 });
+    const groups: { [k: string]: any[] } = {};
+    missing.forEach(f => {
+      const k = `${f.order_id}|${f.item_key || ''}|${f.item_name || ''}`;
+      (groups[k] = groups[k] || []).push(f);
+    });
+    try {
+      for (const k of Object.keys(groups)) {
+        const f0 = groups[k][0];
+        const res: any = await this.guestService.getItemFiles(f0.order_id, f0.item_key, f0.item_name);
+        const full: any[] = (res && res.attachments) || [];
+        groups[k].forEach(f => {
+          const src = full[f.index || 0] || {};
+          f.data = src.data || src.base64 || src.url || '';
+        });
+      }
+    } catch (e) {
+      console.error('Could not fetch file:', e);
+      this.toastr.error('Could not get the file from the server', 'Error');
+      return false;
+    }
+    if (missing.some(f => !f.data)) {
+      this.toastr.warning('The file could not be found on the server', 'Warning');
+      return false;
+    }
+    return true;
+  }
+
   /**
    * Check if an item has an attachment
    */
@@ -1011,8 +1052,56 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
     return item && item.attachment && (
       item.attachment.base64 || 
       item.attachment.data || 
-      item.attachment.url
+      item.attachment.url ||
+      item.attachment.has_data
     );
+  }
+
+  /**
+   * Every file attached to an item: the new "attachments" list, or the older
+   * single "attachment" (orders placed before multiple files were allowed).
+   */
+  getAttachments(item: any): any[] {
+    if (!item) return [];
+    const list = Array.isArray(item.attachments)
+      ? item.attachments.filter((a: any) => a && (a.base64 || a.data || a.url || a.has_data))
+      : [];
+    if (list.length) return list;
+    return this.hasAttachment(item) ? [item.attachment] : [];
+  }
+
+  /** Download every file of an item. */
+  downloadAllAttachments(item: any, event?: Event): void {
+    if (event) event.stopPropagation();
+    const files = this.getAttachments(item);
+    if (files.some((f: any) => this.needsData(f))) {
+      this.fetchFileData(files).then(ok => { if (ok) this.downloadAllAttachments(item); });
+      return;
+    }
+    this.getAttachments(item).forEach((f: any, i: number) => {
+      const url = f.base64 || f.url || f.data;
+      if (!url) return;
+      setTimeout(() => {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = f.name || ('attachment-' + (i + 1));
+        link.target = '_blank';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }, i * 400);
+    });
+  }
+  
+
+  cutting(orderId: any): void {
+    this.guestService.CuttingOrder(orderId).then(res => {
+      this.toastr.success(`Order #${orderId}  pick up notification sent`, 'Success');
+      this.refreshOrders();
+    }).catch(err => {
+      console.error("❌ Error accepting order:", err);
+      this.toastr.error('Failed to accept order', 'Error');
+    });
   }
 
   /**
@@ -1105,6 +1194,11 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
     
     if (!item || !this.hasAttachment(item)) {
       this.toastr.warning('No attachment available for this item', 'Warning');
+      return;
+    }
+
+    if (this.needsData(item.attachment)) {      // light list: get the file first
+      this.fetchFileData([item.attachment]).then(ok => { if (ok) this.viewAttachment(item); });
       return;
     }
     
@@ -1423,8 +1517,8 @@ export class ViewOrderComponent implements OnInit, OnDestroy {
   /**
    * Confirm/Print order
    */
-  async confirmOrder(id: any): Promise<void> {
-    this.confirmOrderWithName(id);
+  async confirmOrder(id: any,num: any): Promise<void> {
+    this.confirmOrderWithName(id,num);
   }
 
   /**

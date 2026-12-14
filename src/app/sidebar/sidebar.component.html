@@ -181,6 +181,8 @@
         <!-- <li><a id="fina" style="font-size: small;" routerLink="/detailed-report"><i class="fa fa-calendar">&nbsp;</i> Summary</a></li> -->
         <li><a id="fina" style="font-size: small;" routerLink="/detailed-report-week"><i class="fa fa-calendar">&nbsp;</i>Detailed Summary</a></li>
         <li><a id="fina" style="font-size: small;" routerLink="/daily-order-report"><i class="fa fa-calendar">&nbsp;</i>Sales</a></li>
+                <li><a id="fina" style="font-size: small;" routerLink="/print-out-report"><i class="fa fa-print">&nbsp;</i>Print Out Report</a></li>
+                   <li><a id="fina" style="font-size: small;" routerLink="/print-log"><i class="fa fa-print">&nbsp;</i>Print Log</a></li>
         <!-- <li><a id="fina" routerLink="canceled-order"><i class="fa fa-close">&nbsp;</i><span>Canceled Order&nbsp;</span></a></li> -->
       </div>
 
@@ -452,6 +454,12 @@
       <a id="fina" routerLink="user">
         <i id="fina" class="fa fa-user fa-fw">&nbsp;</i><span>Profile</span>
       </a>
+    </li>
+    <li>
+      <button class="btn btn-danger" (click)="logout()" style="  cursor: pointer;">
+        Logout
+      </button>
+      
     </li>
 
   </ul>

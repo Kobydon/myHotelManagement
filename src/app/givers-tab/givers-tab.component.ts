@@ -18,14 +18,15 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   filteredProcessedOrders: any[] = [];
   user: any;
   customers: any[] = [];
-  
+
   // UI State
   isLoading: boolean = false;
-  expandedOrderId: number | null = null;
-  expandedProcessedOrderId: number | null = null;
+  // FIX: IDs can now be alphanumeric (e.g. "DP1"), so allow strings too
+  expandedOrderId: string | number | null = null;
+  expandedProcessedOrderId: string | number | null = null;
   searchTerm: string = '';
   selectedStatus: string = 'all';
-  
+
   // Delivery Properties
   showDeliveryModal: boolean = false;
   deliveryOrder: any = null;
@@ -34,22 +35,22 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   deliveryAddress: string = '';
   deliveryNote: string = '';
   deliveryStatus: string = 'pending';
-  
+
   // Date Filter Properties
   dateFrom: string = '';
   dateTo: string = '';
-  
+
   // Stats
   totalPending: number = 0;
   totalInDelivery: number = 0;
   totalDelivered: number = 0;
-  
-  // Barcode Scanner Properties - Updated
+
+  // Barcode Scanner Properties
   barcodeInput: string = '';
   isScanning: boolean = false;
   scannedOrder: any = null;
   showScanResult: boolean = false;
-  
+
   // Auto-refresh
   private refreshInterval: any;
 
@@ -82,13 +83,8 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnInit(): void {
     this.loadCustomers();
-    this.loadGiversOrders();
-    this.loadProcessedOrders();
 
-    this.setDefaultDateRange();
-    
     // Auto-refresh every 30 seconds
-    
   }
 
   ngAfterViewInit(): void {
@@ -104,6 +100,17 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
     if (this.refreshInterval) {
       clearInterval(this.refreshInterval);
     }
+  }
+
+  // ===================== ID HELPERS =====================
+
+  /**
+   * Compare two order IDs as case-insensitive strings.
+   * Works for numeric IDs (123) and alphanumeric IDs (DP1).
+   */
+  private idsMatch(a: any, b: any): boolean {
+    if (a === null || a === undefined || b === null || b === undefined) return false;
+    return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   }
 
   // ===================== CUSTOMER METHODS =====================
@@ -186,7 +193,7 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
     let from = new Date();
     let to = new Date();
 
-    switch(period) {
+    switch (period) {
       case 'today':
         from = new Date(today);
         to = new Date(today);
@@ -227,23 +234,22 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
 
   async loadGiversOrders() {
     try {
-      // this.isLoading = true;
       const res = await this.guestService.getHeldOrdersGivers();
-      
+
       if (res && Array.isArray(res)) {
         let parsedOrders = res.map(order => {
           let items = typeof order.items === "string" ? JSON.parse(order.items) : order.items;
-          
+
           const customerName = this.getCustomerName(order.customer);
-          
+
           // Set delivery status if not set
           if (!order.delivery_status) {
             order.delivery_status = 'pending';
           }
-          
-          return { 
-            ...order, 
-            items, 
+
+          return {
+            ...order,
+            items,
             expanded: false,
             customer_name: customerName,
             customer_details: this.getCustomerDetails(order.customer)
@@ -260,7 +266,6 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
       console.error("Error loading Givers orders:", error);
       this.toastr.error('Failed to load Givers orders', 'Error');
     } finally {
-      // this.isLoading = false;
       this.cdr.detectChanges();
     }
   }
@@ -268,20 +273,20 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   async loadProcessedOrders() {
     try {
       const res = await this.guestService.getHeldOrdersGiversProcessed();
-      
+
       if (res && Array.isArray(res)) {
         let parsedOrders = res.map(order => {
           let items = typeof order.items === "string" ? JSON.parse(order.items) : order.items;
-          
+
           const customerName = this.getCustomerName(order.customer);
-          
+
           if (!order.delivery_status) {
             order.delivery_status = 'delivered';
           }
-          
-          return { 
-            ...order, 
-            items, 
+
+          return {
+            ...order,
+            items,
             expanded: false,
             customer_name: customerName,
             customer_details: this.getCustomerDetails(order.customer)
@@ -290,11 +295,11 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
 
         this.processedOrders = parsedOrders;
         this.filteredProcessedOrders = [...parsedOrders];
-        
+
         if (this.dateFrom && this.dateTo) {
           this.filterProcessedOrders();
         }
-        
+
         this.updateStats();
         console.log("✅ Processed Givers Orders Loaded:", this.processedOrders.length);
       }
@@ -318,16 +323,15 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  // ===================== BARCODE SCANNING METHODS - UPDATED =====================
+  // ===================== BARCODE SCANNING METHODS =====================
 
   /**
    * Handle Enter key on barcode input - THIS IS THE MAIN SEARCH TRIGGER
    * Only searches when user presses Enter
    */
   onBarcodeInputEnter(event: any): void {
-    // Get the value from the input
     const value = this.barcodeInput || event.target.value;
-    
+
     if (value && value.trim() !== '') {
       console.log(`🔍 Searching for order: ${value}`);
       this.findAndLoadOrder(value.trim());
@@ -355,13 +359,15 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   /**
-   * Find an order by ID and open delivery modal
+   * Find an order by ID (numeric or alphanumeric, e.g. 123 or DP1)
+   * and open the delivery modal.
    */
   async findAndLoadOrder(orderId: string | number): Promise<void> {
-    const id = Number(orderId);
-    
-    if (isNaN(id) || id <= 0) {
-      this.toastr.warning('Invalid order ID format. Please enter a valid number.', 'Error');
+    // FIX: keep the ID as a string instead of Number(...), which turned "DP1" into NaN
+    const id = String(orderId).trim();
+
+    if (!id) {
+      this.toastr.warning('Please enter an Order ID', 'Warning');
       this.isScanning = false;
       return;
     }
@@ -371,47 +377,45 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
     this.showScanResult = false;
 
     // First, try to find in pending orders
-    let order = this.giversOrders.find(o => o.id === id);
+    let order = this.giversOrders.find(o => this.idsMatch(o.id, id));
 
     // If not found, try in processed orders
     if (!order) {
-      order = this.processedOrders.find(o => o.id === id);
+      order = this.processedOrders.find(o => this.idsMatch(o.id, id));
     }
 
     // If still not found, try to load from server
     if (!order) {
       this.toastr.info(`Searching for order #${id}...`, 'Loading');
-      
+
       try {
-        // Try to load the held order from server
-        const loadedOrder = await this.cartService.loadHeldOrder(id).toPromise();
-        
+        const loadedOrder = await this.cartService.loadHeldOrderGiver(id as any).toPromise();
+
         if (loadedOrder && loadedOrder.items) {
-          // Order found on server
           order = {
             ...loadedOrder,
-            id: id,
+            id: loadedOrder.id ?? id, // prefer the server's real ID
             items: typeof loadedOrder.items === "string" ? JSON.parse(loadedOrder.items) : loadedOrder.items,
             customer_name: this.getCustomerName(loadedOrder.customer),
             customer_details: this.getCustomerDetails(loadedOrder.customer),
             delivery_status: loadedOrder.delivery_status || 'pending',
             expanded: false
           };
-          
+
           // Add to pending orders if not already there
-          if (!this.giversOrders.find(o => o.id === id)) {
+          if (!this.giversOrders.find(o => this.idsMatch(o.id, order.id))) {
             this.giversOrders.unshift(order);
             this.filteredGiversOrders = [...this.giversOrders];
             this.applyFilters();
             this.updateStats();
             this.cdr.detectChanges();
           }
-          
+
           this.toastr.success(`Order #${id} found and loaded`, 'Success ✅');
           this.showScanResult = true;
           this.scannedOrder = order;
           this.isScanning = false;
-          
+
           // Open delivery modal for the found order
           setTimeout(() => {
             this.openDeliveryModal(order);
@@ -435,8 +439,7 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
       this.toastr.success(`Order #${id} found!`, 'Order Found ✅');
       this.scannedOrder = order;
       this.showScanResult = true;
-      
-      // If order is already delivered, show info
+
       if (order.delivery_status === 'delivered') {
         this.toastr.info(`Order #${id} was already delivered`, 'Already Delivered');
         // Still open modal to view details
@@ -445,10 +448,11 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
         // Open delivery modal for pending or in_delivery orders
         this.openDeliveryModal(order);
       }
-      
+
       // Scroll to the order if it's in the list
+      const elementId = `order-${order.id}`;
       setTimeout(() => {
-        const orderElement = document.getElementById(`order-${id}`);
+        const orderElement = document.getElementById(elementId);
         if (orderElement) {
           orderElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
           orderElement.classList.add('highlight-order');
@@ -469,21 +473,20 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   // ===================== DELIVERY METHODS =====================
 
   openDeliveryModal(order: any): void {
-    // Make sure order exists
     if (!order) {
       this.toastr.warning('Order not found', 'Error');
       return;
     }
 
     this.deliveryOrder = order;
-    
+
     // Pre-fill delivery info if available
     this.deliveryName = order.delivered_by || '';
     this.deliveryContact = order.delivery_contact || '';
     this.deliveryAddress = order.delivery_address || '';
     this.deliveryNote = order.delivery_note || '';
     this.deliveryStatus = order.delivery_status === 'delivered' ? 'delivered' : 'in_delivery';
-    
+
     this.showDeliveryModal = true;
     this.showScanResult = false;
     this.cdr.detectChanges();
@@ -501,16 +504,6 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   async submitDelivery(): Promise<void> {
-    // if (!this.deliveryName || this.deliveryName.trim() === '') {
-    //   this.toastr.warning('Please enter the delivery person\'s name', 'Required');
-    //   return;
-    // }
-
-    // if (!this.deliveryContact || this.deliveryContact.trim() === '') {
-    //   this.toastr.warning('Please enter the delivery contact number', 'Required');
-    //   return;
-    // }
-
     try {
       const orderId = this.deliveryOrder.id;
       const deliveryData = {
@@ -521,12 +514,12 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
         note: this.deliveryNote.trim(),
         status: this.deliveryStatus
       };
-      
+
       const res = await this.guestService.updateDeliveryStatus(deliveryData);
-      
+
       if (res && res.success) {
         // Update local state
-        const order = this.giversOrders.find(o => o.id === orderId);
+        const order = this.giversOrders.find(o => this.idsMatch(o.id, orderId));
         if (order) {
           order.delivery_status = this.deliveryStatus;
           order.delivered_by = this.deliveryName.trim();
@@ -534,17 +527,17 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
           order.delivery_address = this.deliveryAddress.trim();
           order.delivery_note = this.deliveryNote.trim();
           order.delivery_date = new Date().toISOString();
-          
+
           // If delivered, move to processed
           if (this.deliveryStatus === 'delivered') {
-            this.giversOrders = this.giversOrders.filter(o => o.id !== orderId);
+            this.giversOrders = this.giversOrders.filter(o => !this.idsMatch(o.id, orderId));
             this.processedOrders.unshift(order);
             this.filteredProcessedOrders = [...this.processedOrders];
             this.toastr.success(`Order #${orderId} marked as delivered!`, 'Delivered 🎉');
           } else {
             this.toastr.success(`Delivery assigned to ${this.deliveryName}`, 'Delivery Assigned 🚚');
           }
-          
+
           this.applyFilters();
           this.updateStats();
           this.cdr.detectChanges();
@@ -552,7 +545,7 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
       } else {
         this.toastr.error(res?.message || 'Failed to update delivery status', 'Error');
       }
-      
+
       this.closeDeliveryModal();
       await this.loadGiversOrders();
       await this.loadProcessedOrders();
@@ -566,7 +559,7 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
     if (!confirm(`Mark Order #${order.id} as delivered?`)) {
       return;
     }
-    
+
     try {
       const deliveryData = {
         id: order.id,
@@ -576,22 +569,22 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
         note: order.delivery_note || '',
         status: 'delivered'
       };
-      
+
       const res = await this.guestService.updateDeliveryStatus(deliveryData);
-      
+
       if (res && res.success) {
         this.processedOrders.unshift({
           ...order,
           delivery_status: 'delivered',
           delivered_at: new Date().toISOString()
         });
-        this.giversOrders = this.giversOrders.filter(o => o.id !== order.id);
+        this.giversOrders = this.giversOrders.filter(o => !this.idsMatch(o.id, order.id));
         this.filteredProcessedOrders = [...this.processedOrders];
         this.applyFilters();
         this.updateStats();
         this.cdr.detectChanges();
         this.toastr.success(`Order #${order.id} delivered!`, '✅ Delivered');
-        
+
         await this.loadGiversOrders();
         await this.loadProcessedOrders();
       } else {
@@ -607,24 +600,24 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
 
   toggleOrderExpand(order: any, type: string = 'incoming'): void {
     if (type === 'incoming') {
-      if (this.expandedOrderId === order.id) {
+      if (this.idsMatch(this.expandedOrderId, order.id)) {
         this.expandedOrderId = null;
         order.expanded = false;
       } else {
         if (this.expandedOrderId !== null) {
-          const prevOrder = this.giversOrders.find(o => o.id === this.expandedOrderId);
+          const prevOrder = this.giversOrders.find(o => this.idsMatch(o.id, this.expandedOrderId));
           if (prevOrder) prevOrder.expanded = false;
         }
         this.expandedOrderId = order.id;
         order.expanded = true;
       }
     } else {
-      if (this.expandedProcessedOrderId === order.id) {
+      if (this.idsMatch(this.expandedProcessedOrderId, order.id)) {
         this.expandedProcessedOrderId = null;
         order.expanded = false;
       } else {
         if (this.expandedProcessedOrderId !== null) {
-          const prevOrder = this.processedOrders.find(o => o.id === this.expandedProcessedOrderId);
+          const prevOrder = this.processedOrders.find(o => this.idsMatch(o.id, this.expandedProcessedOrderId));
           if (prevOrder) prevOrder.expanded = false;
         }
         this.expandedProcessedOrderId = order.id;
@@ -669,31 +662,31 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
 
   applyFilters(): void {
     let filtered = [...this.giversOrders];
-    
+
     if (this.selectedStatus !== 'all') {
       filtered = filtered.filter(order => {
         const status = order.delivery_status || 'pending';
         return status === this.selectedStatus;
       });
     }
-    
+
     if (this.searchTerm && this.searchTerm.trim() !== '') {
       const term = this.searchTerm.toLowerCase().trim();
       filtered = filtered.filter(order => {
-        if (order.id.toString().includes(term)) return true;
+        if (String(order.id).toLowerCase().includes(term)) return true;
         if (order.waiter?.toLowerCase().includes(term)) return true;
         if (order.customer_name?.toLowerCase().includes(term)) return true;
         if (order.delivered_by?.toLowerCase().includes(term)) return true;
         if (order.items && Array.isArray(order.items)) {
-          return order.items.some((item: any) => 
-            item.name?.toLowerCase().includes(term) || 
+          return order.items.some((item: any) =>
+            item.name?.toLowerCase().includes(term) ||
             item.item_name?.toLowerCase().includes(term)
           );
         }
         return false;
       });
     }
-    
+
     this.filteredGiversOrders = filtered;
     this.updateStats();
     this.cdr.detectChanges();
@@ -728,13 +721,11 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   // ===================== ACTION METHODS =====================
 
   refreshOrders(): void {
-    // this.toastr.info('Refreshing orders...', 'Loading');
     this.loadGiversOrders();
     this.loadProcessedOrders();
   }
- 
 
-    getStatusText(item: any): string {
+  getStatusText(item: any): string {
     if (item.confirmed === true) return 'Printed';
     else if (item.confirmed === false) return 'Processing';
     else if (item.confirmed === 'cutting') return 'Cutting';
@@ -751,7 +742,8 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
 
   // ===================== UTILITY METHODS =====================
 
-  trackByOrderId(index: number, order: any): number {
+  // FIX: return type widened so alphanumeric IDs are allowed
+  trackByOrderId(index: number, order: any): string | number {
     return order.id;
   }
 
@@ -760,7 +752,7 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   getDeliveryIcon(status: string): string {
-    switch(status) {
+    switch (status) {
       case 'pending': return 'fa-clock-o';
       case 'in_delivery': return 'fa-truck';
       case 'delivered': return 'fa-check-circle';
@@ -768,21 +760,14 @@ export class GiversTabComponent implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  
-cutting(orderId: any): void {
-   
-    
-
+  cutting(orderId: any): void {
     this.guestService.CuttingOrder(orderId).then(res => {
-       this.toastr.success(`Order #${orderId}  pick up notification sent`, 'Success');
+      this.toastr.success(`Order #${orderId}  pick up notification sent`, 'Success');
       this.refreshOrders();
     }).catch(err => {
       console.error("❌ Error accepting order:", err);
       this.toastr.error('Failed to accept order', 'Error');
     });
-    
-
-
   }
-    
+
 }

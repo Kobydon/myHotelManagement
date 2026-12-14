@@ -14,6 +14,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   isUserLoggedIn = false;
   isAdmin = false;
+  showChat = false;          // team chat bubble
   checking = false;
 
   private routerSubscription?: Subscription;
@@ -25,6 +26,12 @@ export class AppComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    // Link from the desktop app ("…/?chat=<user id>"): remember it so the chat bubble
+    // opens that person even if the page first has to go through sign-in.
+    try {
+      const chatWith = new URLSearchParams(window.location.search).get('chat');
+      if (chatWith) sessionStorage.setItem('openChatWith', chatWith);
+    } catch (e) {}
     // Check login status when app starts
     this.checkLoginStatus();
 
@@ -44,6 +51,11 @@ export class AppComponent implements OnInit, OnDestroy {
 
     this.isAdmin =
       localStorage.getItem('isAdmin') === 'true';
+
+    // chat bubble: only when signed in (a token exists) and not on the sign-in / sign-up pages
+    const url = (this.router.url || '').toLowerCase();
+    this.showChat = !!localStorage.getItem('id_token') &&
+      !url.includes('login') && !url.includes('signup') && !url.includes('register');
   }
 
   ngOnDestroy(): void {

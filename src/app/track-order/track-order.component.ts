@@ -23,7 +23,7 @@ interface OrderItem {
   styleUrls: ['./track-order.component.css']
 })
 export class TrackOrderComponent implements OnInit, OnDestroy {
-
+isNativeApp = !!(window as any).Capacitor?.isNativePlatform?.();
   order: any = null;
   items: OrderItem[] = [];
 
@@ -71,60 +71,53 @@ export class TrackOrderComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.subscription?.unsubscribe();
   }
+trackOrder(): void {
 
-  trackOrder(): void {
+  const id = this.orderId.trim();
 
-    const id = Number(this.orderId.trim());
-
-    if (!this.orderId.trim()) {
-      this.errorMessage = 'Please enter your Order ID.';
-      this.searched = true;
-      return;
-    }
-
-    if (!Number.isInteger(id) || id <= 0) {
-      this.errorMessage = 'Please enter a valid numeric Order ID.';
-      this.searched = true;
-      return;
-    }
-
-    this.subscription?.unsubscribe();
-
-    this.loading = true;
-    this.searched = false;
-    this.errorMessage = '';
-    this.order = null;
-    this.items = [];
-
-    this.subscription = this.cartService.trackOrder(id).subscribe({
-
-      next: (response: any) => {
-
-        this.order = response;
-
-        this.items = Array.isArray(response.items)
-          ? response.items
-          : [];
-
-        this.loading = false;
-        this.searched = true;
-
-      },
-
-      error: (error: any) => {
-
-        this.loading = false;
-        this.searched = true;
-
-        this.errorMessage =
-          error?.error?.error ||
-          'Unable to find this order. Please check your Order ID and try again.';
-
-      }
-
-    });
-
+  if (!id) {
+    this.errorMessage = 'Please enter your Order ID.';
+    this.searched = true;
+    return;
   }
+
+  this.subscription?.unsubscribe();
+
+  this.loading = true;
+  this.searched = false;
+  this.errorMessage = '';
+  this.order = null;
+  this.items = [];
+
+  this.subscription = this.cartService.trackOrder(id).subscribe({
+
+    next: (response: any) => {
+
+      this.order = response;
+
+      this.items = Array.isArray(response.items)
+        ? response.items
+        : [];
+
+      this.loading = false;
+      this.searched = true;
+
+    },
+
+    error: (error: any) => {
+
+      this.loading = false;
+      this.searched = true;
+
+      this.errorMessage =
+        error?.error?.error ||
+        'Unable to find this order. Please check your Order ID and try again.';
+
+    }
+
+  });
+
+}
 
   resetSearch(): void {
 

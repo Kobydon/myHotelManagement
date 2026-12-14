@@ -64,6 +64,7 @@
           <thead>
             <tr>
               <th class="col-order"># Order</th>
+                 <th class="col-order">Order NUmber</th>
               <th class="col-waiter">Attendant</th>
               <th class="col-customer">Customer</th>
               <th class="col-items">Items</th>
@@ -79,6 +80,7 @@
                 <td class="order-id" (click)="toggleOrderExpand(order, 'incoming')">
                   <div class="order-id-wrapper">
                     <span class="id-badge">#{{ order.id }}</span>
+                     <span class="id-badge">#{{ order.order_number }}</span>
                     <span class="expand-icon">
                       <i class="fa" [ngClass]="{'fa-chevron-down': !order.expanded, 'fa-chevron-up': order.expanded}"></i>
                     </span>
@@ -126,7 +128,7 @@
                 <td class="action-cell">
                   <button *ngIf="order.label_status !== 'no' && order.working_on_id_label == user[0]?.id" 
                           class="btn-action confirm-btn" 
-                          (click)="confirmOrder(order.id)"
+                          (click)="confirmOrder(order.id,order.order_number)"
                           title="Confirm Order">
                     <i class="fa fa-check"></i> Confirm
                   </button>
@@ -241,18 +243,23 @@
                             </span>
                           </td>
                           <td>
-                            <div *ngIf="hasAttachment(item)" class="attachment-cell">
-                              <button 
-                                class="btn-attachment" 
-                                (click)="viewAttachment(item, $event)"
-                                title="View attachment: {{ getAttachmentName(item) }}"
+                            <div *ngIf="getAttachments(item).length" class="attachment-cell">
+                              <button *ngFor="let f of getAttachments(item)"
+                                class="btn-attachment" style="margin-bottom: 3px;"
+                                (click)="viewAttachment({attachment: f}, $event)"
+                                title="View attachment: {{ f.name || 'Attachment' }}"
                               >
-                                <span class="attachment-icon">{{ getAttachmentIcon(item) }}</span>
-                                <span class="attachment-name">{{ getAttachmentName(item) }}</span>
-                                <span class="attachment-size">{{ getAttachmentSize(item) }}</span>
+                                <span class="attachment-icon">{{ getAttachmentIcon({attachment: f}) }}</span>
+                                <span class="attachment-name">{{ f.name || 'Attachment' }}</span>
+                                <span class="attachment-size">{{ getAttachmentSize({attachment: f}) }}</span>
+                              </button>
+                              <button *ngIf="getAttachments(item).length > 1" class="btn-attachment"
+                                (click)="downloadAllAttachments(item, $event)" title="Download every file of this item">
+                                <span class="attachment-icon">⬇</span>
+                                <span class="attachment-name">Download all ({{ getAttachments(item).length }})</span>
                               </button>
                             </div>
-                            <span *ngIf="!hasAttachment(item)" class="no-attachment">
+                            <span *ngIf="!getAttachments(item).length" class="no-attachment">
                               <i class="fa fa-minus-circle"></i> None
                             </span>
                           </td>
@@ -406,6 +413,9 @@
                   <button class="btn-action print-btn" (click)="printOrder(order)" title="Print Receipt">
                     <i class="fa fa-print"></i> Print
                   </button>
+                  <button class="btn btn-primary btn-sm" (click)="cutting(order.id)">
+                        <i class="fa fa-truck"></i> Ready for Delivery
+                      </button>
                 </td>
               </tr>
               <!-- Expanded Row for Processed Label Orders -->
@@ -504,18 +514,23 @@
                             </span>
                           </td>
                           <td>
-                            <div *ngIf="hasAttachment(item)" class="attachment-cell">
-                              <button 
-                                class="btn-attachment" 
-                                (click)="viewAttachment(item, $event)"
-                                title="View attachment: {{ getAttachmentName(item) }}"
+                            <div *ngIf="getAttachments(item).length" class="attachment-cell">
+                              <button *ngFor="let f of getAttachments(item)"
+                                class="btn-attachment" style="margin-bottom: 3px;"
+                                (click)="viewAttachment({attachment: f}, $event)"
+                                title="View attachment: {{ f.name || 'Attachment' }}"
                               >
-                                <span class="attachment-icon">{{ getAttachmentIcon(item) }}</span>
-                                <span class="attachment-name">{{ getAttachmentName(item) }}</span>
-                                <span class="attachment-size">{{ getAttachmentSize(item) }}</span>
+                                <span class="attachment-icon">{{ getAttachmentIcon({attachment: f}) }}</span>
+                                <span class="attachment-name">{{ f.name || 'Attachment' }}</span>
+                                <span class="attachment-size">{{ getAttachmentSize({attachment: f}) }}</span>
+                              </button>
+                              <button *ngIf="getAttachments(item).length > 1" class="btn-attachment"
+                                (click)="downloadAllAttachments(item, $event)" title="Download every file of this item">
+                                <span class="attachment-icon">⬇</span>
+                                <span class="attachment-name">Download all ({{ getAttachments(item).length }})</span>
                               </button>
                             </div>
-                            <span *ngIf="!hasAttachment(item)" class="no-attachment">
+                            <span *ngIf="!getAttachments(item).length" class="no-attachment">
                               <i class="fa fa-minus-circle"></i> None
                             </span>
                           </td>
@@ -760,4 +775,3 @@
     </div>
   </div>
 </div>
-<app-chat></app-chat>

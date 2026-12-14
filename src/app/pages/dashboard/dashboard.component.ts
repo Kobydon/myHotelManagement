@@ -260,7 +260,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
     this.loadBundleInfo();
     this.getGust();
     this.getUsers();
-    this.getRoom();
+   
     this.getUser();
     this.setDefaultDateRange();
     this.generateReport();

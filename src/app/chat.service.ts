@@ -23,7 +23,25 @@ export class ChatService {
   public messageRead = new EventEmitter<any>();
   public connectionStatus = this.connectionStatusSubject.asObservable();
 
+  // Extra socket events (used by calls). Kept here so they are re-attached after a reconnect.
+  private extraHandlers: { [event: string]: Array<(data: any) => void> } = {};
+
   constructor(private http: HttpClient) {}
+
+  /** Listen for any socket event (e.g. 'call_offer'). */
+  onEvent(event: string, handler: (data: any) => void): void {
+    (this.extraHandlers[event] = this.extraHandlers[event] || []).push(handler);
+    if (this.socket) this.socket.on(event, handler);
+  }
+
+  /** Send any socket event. Returns false when not connected. */
+  emitEvent(event: string, data: any): boolean {
+    if (this.socket && this.isConnected) {
+      this.socket.emit(event, data);
+      return true;
+    }
+    return false;
+  }
 
   connect(userId: number): void {
     if (this.socket && this.isConnected) {
@@ -34,7 +52,9 @@ export class ChatService {
     try {
       this.socket = io(this.socketUrl, {
         query: { user_id: userId.toString() },
-        transports: ['websocket', 'polling'],
+        // The server (Render) only accepts long-polling - no websocket upgrades - so start with
+        // polling; websocket is still tried as an upgrade if the server ever allows it.
+        transports: ['polling', 'websocket'],
         reconnection: true,
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,
@@ -43,6 +63,9 @@ export class ChatService {
         forceNew: true,
         path: '/socket.io/'
       });
+
+      Object.keys(this.extraHandlers).forEach(ev =>
+        this.extraHandlers[ev].forEach(h => this.socket.on(ev, h)));
 
       this.socket.on('connect', () => {
         console.log('✅ Chat connected successfully');

@@ -987,6 +987,9 @@ updateDeliveryStatus(data: any): Promise<any> {
     return lastValueFrom(this.http.post(`${this.guestUrl}/guest/held_cart_report`, payload));
   }
 
+  async getPrintJobReport(payload: any): Promise<any> {
+  return await this.http.post<any>(`${this.guestUrl}/guest/print_job_report`, payload).toPromise();
+}
    
 
     searchReturnDateTwo(d){
@@ -1320,18 +1323,24 @@ updateDeliveryStatus(data: any): Promise<any> {
         }
 
 
-        getHeldOrders(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders`));
+        /** All files of one item of an order (the light job lists leave the file contents out). */
+        getItemFiles(orderId: any, key: string, name: string) {
+          const q = key ? `key=${encodeURIComponent(key)}` : `name=${encodeURIComponent(name || '')}`;
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/order_item_files/${orderId}?${q}`));
         }
 
-          getHeldaOrders(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_ordersa`));
+        getHeldOrders(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders${light ? '?light=1' : ''}`));
+        }
+
+          getHeldaOrders(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_ordersa${light ? '?light=1' : ''}`));
         }
 
 
       
-        getHeldOrdersLabel(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_label`));
+        getHeldOrdersLabel(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_label${light ? '?light=1' : ''}`));
         }
 
         
@@ -1347,20 +1356,20 @@ updateDeliveryStatus(data: any): Promise<any> {
 
 
       
-        getHeldOrdersLabelProcessed(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_label_processed`));
+        getHeldOrdersLabelProcessed(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_label_processed${light ? '?light=1' : ''}`));
         }
 
-        getHeldOrdersDrinks(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_drinks`));
+        getHeldOrdersDrinks(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_drinks${light ? '?light=1' : ''}`));
         }
         
-          getHeldOrdersProcessedDrinks(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_processed_drinks`));
+          getHeldOrdersProcessedDrinks(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_processed_drinks${light ? '?light=1' : ''}`));
         }
         
-getHeldOrdersDtf(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_dtf`));
+getHeldOrdersDtf(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_dtf${light ? '?light=1' : ''}`));
         }
 
         getHeldOrdersGivers(){
@@ -1371,8 +1380,8 @@ getHeldOrdersDtf(){
           return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_givers_processed`));
         }
         
-        getHeldOrdersDtfProcessed(){
-          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_dtf_processed`));
+        getHeldOrdersDtfProcessed(light = false){
+          return lastValueFrom(this.http.get<any>(`${this.guestUrl}/guest/get_helding_orders_dtf_processed${light ? '?light=1' : ''}`));
         }
         
       getItemList() {

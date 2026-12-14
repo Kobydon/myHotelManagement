@@ -86,6 +86,8 @@ import { MessageReportComponent } from 'app/message-report/message-report.compon
 import { TaxDashboardComponent } from 'app/tax/tax-dashboard/tax-dashboard.component';
 import { TaxSettingsComponent } from 'app/tax/tax-settings/tax-settings.component';
 import { TaxService } from 'app/tax/tax.service';
+import { PrintOutReportComponent } from 'app/print-out-report/print-out-report.component';
+import { ComparisonPrintReportComponent } from 'app/comparison-print-report/comparison-print-report.component';
 
 
 @NgModule({
@@ -176,6 +178,8 @@ import { TaxService } from 'app/tax/tax.service';
     // ✅ TAX FEATURE
     TaxDashboardComponent,
     TaxSettingsComponent,
+    PrintOutReportComponent,
+    ComparisonPrintReportComponent,
   ],
   providers: [
     // ✅ TAX SERVICE

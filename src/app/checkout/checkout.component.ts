@@ -364,6 +364,108 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     }
   }
 
+  // ===================== ITEM FILES (attachments) =====================
+  // Attendants can attach several files to an item (PDF, images, ZIP, Word, Excel,
+  // design files...). They are sent with the order and shown to the printing staff.
+  readonly maxFilesPerItem = 10;
+  readonly maxFileMB = 50;              // per file
+  readonly maxOrderFilesMB = 100;       // all files of one order together (keeps saving the order reliable)
+  readonly allowedFileTypes = [
+    'pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'svg', 'heic',
+    'zip', 'rar', '7z',
+    'doc', 'docx', 'xls', 'xlsx', 'csv', 'ppt', 'pptx', 'txt', 'rtf',
+    'ai', 'psd', 'cdr', 'eps', 'indd', 'pub'
+  ];
+  readonly fileAccept = this.allowedFileTypes.map(t => '.' + t).join(',');
+
+  async onFilesPicked(event: any, item: any): Promise<void> {
+    const input = event?.target;
+    const picked: File[] = Array.from((input?.files || []) as FileList);
+    if (input) input.value = '';           // allow picking the same file again later
+    if (!picked.length) return;
+
+    const already = this.cartService.getItemFiles(item).length;
+    const room = this.maxFilesPerItem - already;
+    if (room <= 0) {
+      this.toastr.warning(`An item can have at most ${this.maxFilesPerItem} files`, 'Too many files');
+      return;
+    }
+
+    let usedBytes = (this.cartItems || []).reduce((sum: number, it: any) =>
+      sum + this.cartService.getItemFiles(it).reduce((s: number, x: any) => s + (+x.size || 0), 0), 0);
+    const ok: File[] = [];
+    for (const f of picked) {
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      if (!this.allowedFileTypes.includes(ext)) {
+        this.toastr.warning(`${f.name}: this file type is not allowed`, 'File skipped');
+      } else if (f.size > this.maxFileMB * 1024 * 1024) {
+        this.toastr.warning(`${f.name} is larger than ${this.maxFileMB} MB`, 'File skipped');
+      } else if (ok.length >= room) {
+        this.toastr.warning(`Only ${this.maxFilesPerItem} files per item - ${f.name} skipped`, 'Too many files');
+      } else if (usedBytes + f.size > this.maxOrderFilesMB * 1024 * 1024) {
+        this.toastr.warning(`${f.name} skipped - all files of one order together can be at most ${this.maxOrderFilesMB} MB`, 'Order too big');
+      } else {
+        usedBytes += f.size;
+        ok.push(f);
+      }
+    }
+    if (!ok.length) return;
+
+    try {
+      const files = await Promise.all(ok.map(f => this.readFileAsAttachment(f)));
+      this.cartService.addItemFiles(item, files);
+      if (this.activeMultiOrder) {
+        this.saveCartToActiveOrder();
+      }
+      this.toastr.success(`${files.length} file${files.length > 1 ? 's' : ''} attached to ${item.name}`, 'Files added');
+    } catch (err) {
+      console.error('❌ Could not read file:', err);
+      this.toastr.error('Could not read the file', 'Error');
+    }
+  }
+
+  private readFileAsAttachment(file: File): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({
+        base64: reader.result as string,
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+        size: file.size
+      });
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  removeItemFile(item: any, index: number): void {
+    this.cartService.removeItemFile(item, index);
+    if (this.activeMultiOrder) {
+      this.saveCartToActiveOrder();
+    }
+  }
+
+  itemFiles(item: any): any[] {
+    return this.cartService.getItemFiles(item);
+  }
+
+  fileIcon(name: string): string {
+    const ext = (name || '').split('.').pop()?.toLowerCase() || '';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'svg', 'heic'].includes(ext)) return '🖼️';
+    if (ext === 'pdf') return '📄';
+    if (['zip', 'rar', '7z'].includes(ext)) return '🗜️';
+    if (['doc', 'docx', 'txt', 'rtf'].includes(ext)) return '📝';
+    if (['xls', 'xlsx', 'csv'].includes(ext)) return '📊';
+    return '📎';
+  }
+
+  fileSizeText(size: number): string {
+    if (!size) return '';
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(0) + ' KB';
+    return (size / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
   // ===================== DESCRIPTION =====================
 
   onDescriptionChange(event: any, item: any, index: number): void {
@@ -1920,6 +2022,7 @@ checkCustomerExists(): void {
       const balance = this.roundToTwoDecimals(order.balance || 0);
       const amountPaid = this.roundToTwoDecimals(order.amount_paid || 0);
       const orderId = order.id || order.order_id || 'N/A';
+      const orderNumber = order.order_number || 'N/A';
       const customer = order.customer || 'Walk-in';
       const method = order.method || 'Cash';
       const note = order.note || '';
@@ -1982,6 +2085,8 @@ checkCustomerExists(): void {
             <div class="logo-container">
               <img src="../../assets/img/asempa.jpg" alt="Asempahfie Graphics" class="logo" />
             </div>
+            
+
             <div class="shop-name">Assempahfie Graphics</div>
             <div class="info">📍 Kokomlemle, Accra</div>
             <div class="info">📞 0243210009</div>
@@ -1991,7 +2096,12 @@ checkCustomerExists(): void {
 
           <div class="order-number-box">
             <div class="order-id-label">ORDER NUMBER</div>
-            <div class="order-id">#${orderId}</div>
+            <div class="order-id">#${orderNumber}</div>
+            <div style="text-align: center;">
+              <h6>SCAN TO TRACK ORDER</h6>
+                <img src="../../assets/img/qrcode_app.png" alt="Asempahfie Graphics qr code" class="logo" />
+            </div>
+          
           </div>
 
           <div class="status-badge ${statusClass}">${statusText}</div>
@@ -2448,6 +2558,7 @@ checkCustomerExists(): void {
     totalAmount: number, currentDate: string, note: string, orderId: any, order: any
   ): string {
     const orderIdString = orderId || order?.id || 'N/A';
+     const orderNumberString = order.order_number || order?.id || 'N/A';
     const barcodeSVG = this.generateBarcode(orderIdString);
     const isFullyPaid = balance <= 0;
     const paymentMethod = this.createForm?.value?.method || 'Cash';
@@ -2496,6 +2607,7 @@ checkCustomerExists(): void {
       <body onload="window.print(); window.close();">
         <div class="header">
           <div class="logo-container"><img src="../../assets/img/asempa.jpg" alt="Asempa Graphics" class="logo" /></div>
+         
           <div class="shop-name">Assempahfie Graphics</div>
           <div class="info">📍 Kokomlemle, Accra</div>
           <div class="info">📞 0243210009</div>
@@ -2504,7 +2616,12 @@ checkCustomerExists(): void {
         </div>
         <div class="order-number-box">
           <div class="order-id-label">ORDER NUMBER</div>
-          <div class="order-id">#${orderIdString}</div>
+          <div class="order-id">#${orderNumberString}</div>
+          <div style="text-align: center;">
+            <h6>SCAN TO TRACK ORDER</h6>
+            <img src="../../assets/img/qrcode_app.png" alt="Asempahfie Graphics qr code" class="logo" />
+          </div>
+          
         </div>
         <div class="status-badge">${isFullyPaid ? '✅ PAID IN FULL' : '⏳ PARTIAL PAYMENT - HELD'}</div>
         <div class="customer-info">
@@ -2517,7 +2634,7 @@ checkCustomerExists(): void {
         </div>
         <div class="info"><strong>RECEIPT</strong></div>
         <div class="info">📅 Date: ${currentDate}</div>
-        <div class="barcode-container">${barcodeSVG}<div class="barcode-label">Order #${orderIdString}</div></div>
+        <div class="barcode-container">${barcodeSVG}<div class="barcode-label">Order #${orderNumberString}</div></div>
         ${note ? `<div class="note-section"><strong>📝 Note:</strong> ${note}</div>` : ''}
         <hr class="divider" />
         <table>
@@ -2547,7 +2664,7 @@ checkCustomerExists(): void {
         <div class="footer" style="font-size: 10px; color: #666; margin-top: 5px;">${balance > 0 ? 'This is your hold & pay receipt. Please settle balance on next visit.' : 'This is your official payment receipt.'}</div>
         ${balance > 0 ? `<div class="footer" style="font-size: 10px; color: #e74c3c; font-weight: bold;">⚠️ Outstanding balance of ₵${balance.toFixed(2)}</div>` : ''}
         <div class="footer" style="font-size: 10px; color: #666; margin-top: 3px;">Visit us again at Assempahfie Graphics</div>
-        <div class="footer" style="font-size: 8px; color: #999;">${balance > 0 ? 'Hold & Pay Receipt' : 'Payment Receipt'} | ${new Date().toLocaleDateString()}<br>Order #${orderIdString}</div>
+        <div class="footer" style="font-size: 8px; color: #999;">${balance > 0 ? 'Hold & Pay Receipt' : 'Payment Receipt'} | ${new Date().toLocaleDateString()}<br>Order #${orderNumberString}</div>
       </body></html>
     `;
   }
@@ -2586,6 +2703,7 @@ checkCustomerExists(): void {
     totalAmount: number, currentDate: string, discount: number, note: string, orderId: any, order: any
   ): string {
     const orderIdString = orderId || order?.id || 'N/A';
+    const orderNumberString = order?.order_number || 'N/A';
     const barcodeSVG = this.generateBarcode(orderIdString);
     const paymentMethod = this.createForm?.value?.method || 'Cash';
     const discountAmount = discount > 0 ? (discount / 100) * totalAmount : 0;
@@ -2632,6 +2750,7 @@ checkCustomerExists(): void {
       <body onload="window.print(); window.close();">
         <div class="header">
           <div class="logo-container"><img src="../../assets/img/asempa.jpg" alt="Asempa Graphics" class="logo" /></div>
+           
           <div class="shop-name">Assempahfie Graphics</div>
           <div class="info">📍 Kokomlemle, Accra</div>
           <div class="info">📞 0243210009</div>
@@ -2640,7 +2759,12 @@ checkCustomerExists(): void {
         </div>
         <div class="order-number-box">
           <div class="order-id-label">ORDER NUMBER</div>
-          <div class="order-id">#${orderIdString}</div>
+          <div class="order-id">#${orderNumberString}</div>
+          <div style="text-align: center;">
+            <h6>SCAN TO TRACK ORDER</h6>
+            <img src="../../assets/img/qrcode_app.png" alt="Asempahfie Graphics qr code" class="logo" />
+          </div>
+          
         </div>
         <div class="customer-info">
           ${customer ? `
@@ -2977,6 +3101,7 @@ checkCustomerExists(): void {
               <div class="logo-container">
                 <img src="../../assets/img/asempa.jpg" alt="Asempahfie Graphics" class="logo">
               </div>
+               
               <div class="shop-name">Assempahfie Graphics</div>
               <div class="info">📍 Kokomlemle, Accra</div>
               <div class="info">📞 0243210009</div>
@@ -2986,6 +3111,10 @@ checkCustomerExists(): void {
             <div class="order-number-box">
               <div class="order-id-label">ORDER NUMBER</div>
               <div class="order-id">#${orderIdString}</div>
+          <div style="text-align: center;">
+             <h6 >SCAN TO TRACK ORDER </h6>
+              <img src="../../assets/img/qrcode_app.png" alt="Asempahfie Graphics qr code" class="logo" />
+              </div>
             </div>
             ${statusHTML}
             <div class="customer-info">${customerHTML}</div>

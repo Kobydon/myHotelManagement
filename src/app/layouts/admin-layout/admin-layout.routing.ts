@@ -72,6 +72,8 @@ import { SendBulkMessageComponent } from 'app/send-bulk-message/send-bulk-messag
 import { MessageReportComponent } from 'app/message-report/message-report.component';
 import { TaxSettingsComponent } from 'app/tax/tax-settings/tax-settings.component';
 import { TaxDashboardComponent } from 'app/tax/tax-dashboard/tax-dashboard.component';
+import { PrintOutReportComponent } from 'app/print-out-report/print-out-report.component';
+import { ComparisonPrintReportComponent } from 'app/comparison-print-report/comparison-print-report.component';
 
 
 
@@ -148,5 +150,7 @@ export const AdminLayoutRoutes: Routes = [
       {path:'message-report',component:MessageReportComponent},
        {path:'tax-settings',component:TaxSettingsComponent},
       {path:'tax-dashboard',component:TaxDashboardComponent},
+      {path:'print-out-report',component:PrintOutReportComponent},
+      {path:'print-log',component:ComparisonPrintReportComponent},
 
 ]

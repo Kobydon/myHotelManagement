@@ -1,0 +1,262 @@
+<!-- Live chat bubble (shown on every page after sign-in) -->
+<div class="chat-banner" *ngIf="showBanner && !open">
+  💬 Live chat is now active
+  <i class="fa fa-times" (click)="closeBanner(); $event.stopPropagation()" title="Close"></i>
+</div>
+<button class="chat-fab" (click)="toggle()" [class.open]="open" title="Live chat">
+  <i class="fa" [ngClass]="open ? 'fa-times' : 'fa-comments'"></i>
+  <span class="fab-badge" *ngIf="!open && totalUnread > 0">{{ totalUnread > 99 ? '99+' : totalUnread }}</span>
+</button>
+
+<div class="chat-panel" *ngIf="open">
+
+  <!-- ============ new / edit group ============ -->
+  <ng-container *ngIf="groupForm">
+    <div class="chat-head">
+      <button class="icon-btn" (click)="groupForm = null" title="Back"><i class="fa fa-arrow-left"></i></button>
+      <div class="grow"><div class="title">{{ groupForm.id ? 'Edit group' : 'New group' }}</div>
+        <div class="sub">{{ groupForm.ids.size }} {{ groupForm.ids.size === 1 ? 'person' : 'people' }} picked</div></div>
+    </div>
+    <div class="group-form">
+      <input type="text" class="group-name" [(ngModel)]="groupForm.name" placeholder="Group name (e.g. Printing team)" maxlength="120" />
+      <div class="dept">
+        <select [(ngModel)]="groupDept" title="Department">
+          <option value="">All departments</option>
+          <option *ngFor="let d of departments" [value]="d">{{ roleLabel(d) }}</option>
+        </select>
+      </div>
+      <div class="search"><i class="fa fa-search"></i>
+        <input type="text" [(ngModel)]="groupSearch" placeholder="Search staff…" /></div>
+      <div class="people">
+        <label class="person pick" *ngFor="let u of groupCandidates">
+          <input type="checkbox" [checked]="groupForm.ids.has(u.id)" (change)="toggleMember(u)" />
+          <div class="avatar">{{ initials(u) }}</div>
+          <div class="who"><div class="name">{{ fullName(u) }}</div><div class="role">{{ roleLabel(u.role) }}</div></div>
+        </label>
+        <div class="empty" *ngIf="!groupCandidates.length">No staff found</div>
+      </div>
+      <button class="save-group" (click)="saveGroup()">{{ groupForm.id ? 'Save changes' : 'Create group' }}</button>
+    </div>
+  </ng-container>
+
+  <!-- ============ people list ============ -->
+  <ng-container *ngIf="!active && !activeGroup && !groupForm">
+    <div class="chat-head">
+      <div>
+        <div class="title">💬 Live chat</div>
+        <div class="sub">
+          <span class="dot" [class.on]="connected"></span>
+          {{ connected ? 'Connected' : 'Connecting…' }}
+        </div>
+      </div>
+      <button class="icon-btn" (click)="loadUsers()" title="Refresh"><i class="fa fa-refresh"></i></button>
+    </div>
+    <div class="tabs" *ngIf="!isCustomer">
+      <button [class.on]="tab === 'staff'" (click)="setTab('staff')">Staff <span class="tbadge" *ngIf="staffUnread">{{ staffUnread }}</span></button>
+      <button [class.on]="tab === 'customers'" (click)="setTab('customers')">Customers <span class="tbadge" *ngIf="customerUnread">{{ customerUnread }}</span></button>
+      <button [class.on]="tab === 'groups'" (click)="setTab('groups')">Groups <span class="tbadge" *ngIf="groupUnread">{{ groupUnread }}</span></button>
+    </div>
+    <div class="dept" *ngIf="!isCustomer && tab === 'staff'">
+      <select [(ngModel)]="dept" title="Department">
+        <option value="">All departments</option>
+        <option *ngFor="let d of departments" [value]="d">{{ roleLabel(d) }}</option>
+      </select>
+    </div>
+    <div class="search" *ngIf="tab !== 'groups' || isCustomer">
+      <i class="fa fa-search"></i>
+      <input type="text" [(ngModel)]="search" placeholder="Search people or role…" />
+    </div>
+    <div class="people" *ngIf="tab === 'groups' && !isCustomer">
+      <button class="new-group" (click)="newGroup()"><i class="fa fa-plus"></i> New group</button>
+      <div class="person" *ngFor="let g of groups" (click)="openGroup(g)">
+        <div class="avatar group">👥</div>
+        <div class="who">
+          <div class="name">{{ g.name }}</div>
+          <div class="role">{{ g.last_message || (g.members?.length + ' members') }}</div>
+        </div>
+        <span class="badge" *ngIf="g.unread > 0">{{ g.unread }}</span>
+      </div>
+      <div class="empty" *ngIf="!groups.length">No groups yet. Create one with “New group”.</div>
+    </div>
+    <div class="people" *ngIf="tab !== 'groups' || isCustomer">
+      <div class="person" *ngFor="let u of filteredUsers" (click)="openConversation(u)">
+        <div class="avatar">{{ initials(u) }}<span class="presence" [class.on]="u.online"></span></div>
+        <div class="who">
+          <div class="name">{{ fullName(u) }}</div>
+          <div class="role">{{ u.online ? 'Online' : 'Offline' }} · {{ roleLabel(u.role) }}</div>
+        </div>
+        <span class="badge" *ngIf="u.unread > 0">{{ u.unread }}</span>
+      </div>
+      <div class="empty" *ngIf="!filteredUsers.length">{{ tab === 'customers' && !search ? 'No customer chats yet' : 'No one found' }}</div>
+    </div>
+  </ng-container>
+
+  <!-- ============ group conversation ============ -->
+  <ng-container *ngIf="activeGroup && !groupForm">
+    <div class="chat-head">
+      <button class="icon-btn" (click)="closeGroup()" title="Back"><i class="fa fa-arrow-left"></i></button>
+      <div class="avatar small group">👥</div>
+      <div class="grow">
+        <div class="title">{{ activeGroup.name }}</div>
+        <div class="sub" [title]="memberNames(activeGroup)">{{ activeGroup.members?.length }} members · {{ memberNames(activeGroup) }}</div>
+      </div>
+      <button class="icon-btn" (click)="startGroupCall(false)" [disabled]="inCall || inGroupCall" title="Group voice call"><i class="fa fa-phone"></i></button>
+      <button class="icon-btn" (click)="startGroupCall(true)" [disabled]="inCall || inGroupCall" title="Group video call"><i class="fa fa-video-camera"></i></button>
+      <button class="icon-btn" (click)="editGroup()" title="Add or remove people"><i class="fa fa-user-plus"></i></button>
+      <button class="icon-btn" (click)="leaveGroup()" title="Leave group"><i class="fa fa-sign-out"></i></button>
+    </div>
+    <div class="messages" #scrollBox>
+      <div class="empty" *ngIf="loadingMessages"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+      <ng-container *ngFor="let m of groupMessages; trackBy: trackById">
+        <div class="note" *ngIf="m.system">{{ m.message }}</div>
+        <div *ngIf="!m.system" class="msg" [class.mine]="m.sender_id === me?.id">
+          <div class="bubble">
+            <div class="sender" *ngIf="m.sender_id !== me?.id">{{ m.sender_name }}</div>
+            <div class="text" *ngIf="m.message">{{ m.message }}</div>
+            <button class="file" *ngIf="m.has_attachment" (click)="openGroupAttachment(m)" title="Open file">
+              📎 {{ m.attachment_name || 'File' }} <small>{{ sizeText(m.attachment_size) }}</small>
+            </button>
+            <div class="meta">{{ timeOf(m.timestamp) }}</div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+    <div class="pending" *ngIf="pendingFile">
+      📎 {{ pendingFile.name }} <small>{{ sizeText(pendingFile.size) }}</small>
+      <i class="fa fa-times" (click)="pendingFile = null" title="Remove"></i>
+    </div>
+    <div class="composer">
+      <label class="icon-btn" title="Attach a file (max {{ maxFileMB }} MB)">
+        <i class="fa fa-paperclip"></i>
+        <input type="file" hidden class="file-input" (change)="pickFile($event)" />
+      </label>
+      <textarea rows="1" [(ngModel)]="draft" (keydown)="onGroupDraftKey($event)"
+                placeholder="Message the group… (Enter to send)"></textarea>
+      <button class="send" (click)="sendGroup()" [disabled]="sending || (!draft.trim() && !pendingFile)" title="Send">
+        <i class="fa" [ngClass]="sending ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
+      </button>
+    </div>
+  </ng-container>
+
+  <!-- ============ conversation ============ -->
+  <ng-container *ngIf="active && !groupForm">
+    <div class="chat-head">
+      <button class="icon-btn" (click)="backToList()" title="Back"><i class="fa fa-arrow-left"></i></button>
+      <div class="avatar small">{{ initials(active) }}<span class="presence" [class.on]="active.online"></span></div>
+      <div class="grow">
+        <div class="title">{{ fullName(active) }}</div>
+        <div class="sub">{{ typingUser ? 'typing…' : (active.online ? 'Online' : 'Offline') }} · {{ roleLabel(active.role) }}</div>
+      </div>
+      <button class="icon-btn" (click)="startCall(false)" [disabled]="inCall || inGroupCall" title="Voice call"><i class="fa fa-phone"></i></button>
+      <button class="icon-btn" (click)="startCall(true)" [disabled]="inCall || inGroupCall" title="Video call"><i class="fa fa-video-camera"></i></button>
+    </div>
+
+    <div class="messages" #scrollBox>
+      <div class="empty" *ngIf="loadingMessages"><i class="fa fa-spinner fa-spin"></i> Loading…</div>
+      <div class="empty" *ngIf="!loadingMessages && !messages.length">No messages yet. Say hello 👋</div>
+      <div *ngFor="let m of messages; trackBy: trackById" class="msg" [class.mine]="m.sender_id === me?.id">
+        <div class="bubble">
+          <div class="text" *ngIf="m.message">{{ m.message }}</div>
+          <button class="file" *ngIf="m.has_attachment || m.is_attachment" (click)="openAttachment(m)" title="Open file">
+            📎 {{ m.attachment_name || 'File' }} <small>{{ sizeText(m.attachment_size) }}</small>
+          </button>
+          <div class="meta">
+            {{ timeOf(m.timestamp) }}
+            <span *ngIf="m.sender_id === me?.id" class="ticks" [class.read]="m.read">{{ m.read ? '✓✓' : '✓' }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pending" *ngIf="pendingFile">
+      📎 {{ pendingFile.name }} <small>{{ sizeText(pendingFile.size) }}</small>
+      <i class="fa fa-times" (click)="pendingFile = null" title="Remove"></i>
+    </div>
+    <div class="composer">
+      <label class="icon-btn" title="Attach a file (max {{ maxFileMB }} MB)">
+        <i class="fa fa-paperclip"></i>
+        <input type="file" hidden class="file-input" (change)="pickFile($event)" />
+      </label>
+      <textarea rows="1" [(ngModel)]="draft" (keydown)="onDraftKey($event)"
+                placeholder="Type a message… (Enter to send)"></textarea>
+      <button class="send" (click)="send()" [disabled]="sending || (!draft.trim() && !pendingFile)" title="Send">
+        <i class="fa" [ngClass]="sending ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i>
+      </button>
+    </div>
+  </ng-container>
+</div>
+
+<!-- ============ calls (shown even when the chat panel is closed) ============ -->
+<div class="call-box" *ngIf="call" [class.video]="call.video && call.state !== 'incoming'">
+  <audio #remoteAudio autoplay></audio>
+  <video #remoteVideo autoplay playsinline class="remote-video" *ngIf="call.video" [hidden]="call.state === 'incoming'"></video>
+  <video #localVideo autoplay playsinline muted class="local-video" *ngIf="call.video" [hidden]="call.state === 'incoming' || cameraOff"></video>
+
+  <div class="call-info">
+    <div class="avatar big">{{ initials(call.peer) }}</div>
+    <div class="call-name">{{ fullName(call.peer) }}</div>
+    <div class="call-state">
+      <ng-container [ngSwitch]="call.state">
+        <span *ngSwitchCase="'calling'">{{ call.video ? 'Video calling…' : 'Calling…' }}</span>
+        <span *ngSwitchCase="'incoming'">Incoming {{ call.video ? 'video' : 'voice' }} call</span>
+        <span *ngSwitchCase="'connecting'">Connecting…</span>
+        <span *ngSwitchCase="'active'">{{ callTimeText() }}</span>
+      </ng-container>
+    </div>
+  </div>
+
+  <div class="call-actions" *ngIf="call.state === 'incoming'">
+    <button class="round green" (click)="acceptCall()" title="Accept"><i class="fa fa-phone"></i></button>
+    <button class="round red" (click)="declineCall()" title="Decline"><i class="fa fa-phone fa-rotate-135"></i></button>
+  </div>
+  <div class="call-actions" *ngIf="call.state !== 'incoming'">
+    <button class="round grey" (click)="toggleMute()" [title]="muted ? 'Unmute' : 'Mute'">
+      <i class="fa" [ngClass]="muted ? 'fa-microphone-slash' : 'fa-microphone'"></i>
+    </button>
+    <button class="round grey" *ngIf="call.video" (click)="toggleCamera()" [title]="cameraOff ? 'Camera on' : 'Camera off'">
+      <i class="fa" [ngClass]="cameraOff ? 'fa-eye-slash' : 'fa-video-camera'"></i>
+    </button>
+    <button class="round red" (click)="hangUp()" title="Hang up"><i class="fa fa-phone fa-rotate-135"></i></button>
+  </div>
+</div>
+
+<!-- ============ group calls (up to 10 people) ============ -->
+<div class="gcall-box" *ngIf="gcall" [class.video]="gcall.video && gcall.state === 'active'">
+  <ng-container *ngIf="gcall.state === 'ringing'">
+    <div class="call-info">
+      <div class="avatar big">👥</div>
+      <div class="call-name">{{ gcall.group?.name }}</div>
+      <div class="call-state">{{ gcall.fromName }} is starting a group {{ gcall.video ? 'video' : 'voice' }} call</div>
+    </div>
+    <div class="call-actions">
+      <button class="round green" (click)="joinGroupCall()" title="Join"><i class="fa fa-phone"></i></button>
+      <button class="round red" (click)="declineGroupCall()" title="Decline"><i class="fa fa-phone fa-rotate-135"></i></button>
+    </div>
+  </ng-container>
+  <ng-container *ngIf="gcall.state === 'active'">
+    <div class="gcall-top">
+      <b>👥 {{ gcall.group?.name }}</b>
+      <span>{{ gpeers.length ? (gpeers.length + 1) + ' in call' : 'Waiting for people to join…' }}{{ gcall.startedAt ? ' · ' + gTimeText() : '' }}</span>
+    </div>
+    <div class="gcall-grid" [class.audio-only]="!gcall.video">
+      <div class="tile me">
+        <video id="gLocalVideo" autoplay playsinline muted *ngIf="gcall.video" [hidden]="gcamOff"></video>
+        <div class="tile-avatar" *ngIf="!gcall.video || gcamOff">{{ initials(me) }}</div>
+        <span class="tile-name">You{{ gmuted ? ' (muted)' : '' }}</span>
+      </div>
+      <div class="tile" *ngFor="let p of gpeers">
+        <video [id]="'gPeer' + p.id" autoplay playsinline *ngIf="gcall.video"></video>
+        <audio [id]="'gPeer' + p.id" autoplay *ngIf="!gcall.video"></audio>
+        <div class="tile-avatar" *ngIf="!gcall.video">{{ (p.name || '?').slice(0, 2).toUpperCase() }}</div>
+        <span class="tile-name">{{ p.name }}{{ p.stream ? '' : ' · connecting…' }}</span>
+      </div>
+    </div>
+    <div class="call-actions">
+      <button class="round grey" (click)="toggleGroupMute()" [title]="gmuted ? 'Unmute' : 'Mute'">
+        <i class="fa" [ngClass]="gmuted ? 'fa-microphone-slash' : 'fa-microphone'"></i></button>
+      <button class="round grey" *ngIf="gcall.video" (click)="toggleGroupCamera()" [title]="gcamOff ? 'Camera on' : 'Camera off'">
+        <i class="fa" [ngClass]="gcamOff ? 'fa-eye-slash' : 'fa-video-camera'"></i></button>
+      <button class="round red" (click)="leaveGroupCall()" title="Leave call"><i class="fa fa-phone fa-rotate-135"></i></button>
+    </div>
+  </ng-container>
+</div>

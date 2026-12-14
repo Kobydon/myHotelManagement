@@ -1,4 +1,3 @@
-
 <div class="tracking-page">
 
   <!-- HEADER -->
@@ -14,9 +13,27 @@
         </div>
       </div>
 
-      <div class="secure-indicator">
-        <span class="secure-dot"></span>
-        Secure Order Tracking
+      <!-- NEW: header actions (secure indicator + download button) -->
+      <div class="header-actions">
+
+        <div class="secure-indicator">
+          <span class="secure-dot"></span>
+          Secure Order Tracking
+        </div>
+
+        <!-- NEW: DOWNLOAD ANDROID APP BUTTON -->
+        <a class="download-btn"
+           *ngIf="!isNativeApp"
+           href="assets/downloads/asempafie.apk"
+           download="Asempafie.apk">
+
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.1c-1.68 0-3.27.37-4.92 1.04L5.22 5.92a.38.38 0 0 0-.66.38l1.84 3.18C3.24 11.2 1.2 14.2 1 17.7h22c-.2-3.5-2.24-6.5-5.4-8.22zM7 15.25a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/>
+          </svg>
+
+          <span>Download Android App</span>
+        </a>
+
       </div>
 
     </div>
@@ -455,6 +472,38 @@
       </div>
 
     </div>
+
+
+    <!-- NEW: DOWNLOAD APP BANNER -->
+    <section class="app-download" *ngIf="!isNativeApp">
+
+      <div class="app-download-info">
+
+        <div class="app-download-icon">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.1c-1.68 0-3.27.37-4.92 1.04L5.22 5.92a.38.38 0 0 0-.66.38l1.84 3.18C3.24 11.2 1.2 14.2 1 17.7h22c-.2-3.5-2.24-6.5-5.4-8.22zM7 15.25a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/>
+          </svg>
+        </div>
+
+        <div>
+          <span class="section-overline">MOBILE APP</span>
+          <h3>Track your orders on Android</h3>
+          <p>
+            Download the Asempafie app for quick access to your
+            order status on your phone.
+          </p>
+        </div>
+
+      </div>
+
+      <a class="app-download-btn"
+         href="assets/downloads/asempafie.apk"
+         download="Asempafie.apk">
+        Download APK
+        <span>↓</span>
+      </a>
+
+    </section>
 
 
     <!-- BOTTOM INFORMATION -->

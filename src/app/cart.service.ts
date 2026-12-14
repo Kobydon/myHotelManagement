@@ -249,6 +249,7 @@ export class CartService {
   }
 
   clearCart(): void {
+    this.fileStore.clear();
     this.updateCart([]);
     console.log('🧹 Cart cleared');
   }
@@ -262,13 +263,86 @@ export class CartService {
     }, 0);
   }
 
+  // ===================== ITEM FILES (attachments) =====================
+  // Files are kept in memory (per cart line), NOT in localStorage: the browser only
+  // allows about 5 MB there, so a few PDFs / ZIPs would break the cart.
+  // They go to the server with the order (cartItems[].attachments).
+  private fileStore = new Map<string, any[]>();
+
+  /** JSON.stringify replacer that leaves files out of anything saved in localStorage. */
+  private noFiles = (key: string, value: any) =>
+    (key === 'attachments' || key === 'attachment') ? undefined : value;
+
+  /** Remember the files of every item, by cart line. */
+  private absorbFiles(items: any[]): void {
+    (items || []).forEach(item => {
+      const id = item?.cart_item_id;
+      if (!id) return;
+      if (Array.isArray(item.attachments)) {
+        this.fileStore.set(id, item.attachments);
+      } else if (item.attachment && (item.attachment.base64 || item.attachment.url || item.attachment.data)) {
+        this.fileStore.set(id, [item.attachment]);
+      }
+    });
+  }
+
+  /** Put the remembered files back on the items. */
+  private restoreFiles(items: any[]): any[] {
+    (items || []).forEach(item => {
+      const files = item?.cart_item_id ? this.fileStore.get(item.cart_item_id) : null;
+      if (files && files.length) {
+        item.attachments = files;
+        item.attachment = files[0];
+      }
+    });
+    return items;
+  }
+
+  /** Files attached to a cart line. */
+  getItemFiles(item: any): any[] {
+    return (item?.cart_item_id && this.fileStore.get(item.cart_item_id)) || [];
+  }
+
+  /** Add files ({base64, name, type, size}) to a cart line. Same name + size is not added twice. */
+  addItemFiles(item: any, files: any[]): void {
+    if (!item?.cart_item_id) return;
+    const current = this.getItemFiles(item).slice();
+    files.forEach(f => {
+      if (!current.some(c => c.name === f.name && c.size === f.size)) current.push(f);
+    });
+    this.fileStore.set(item.cart_item_id, current);
+    const items = this.getCart();
+    const target = items.find(i => i.cart_item_id === item.cart_item_id);
+    if (target) {
+      target.attachments = current;
+      target.attachment = current[0] || null;
+    }
+    this.updateCart(items);
+  }
+
+  /** Remove one file from a cart line. */
+  removeItemFile(item: any, index: number): void {
+    if (!item?.cart_item_id) return;
+    const current = this.getItemFiles(item).slice();
+    current.splice(index, 1);
+    this.fileStore.set(item.cart_item_id, current);
+    const items = this.getCart();
+    const target = items.find(i => i.cart_item_id === item.cart_item_id);
+    if (target) {
+      target.attachments = current;
+      target.attachment = current[0] || null;
+    }
+    this.updateCart(items);
+  }
+
   public getCart(): any[] {
-    return this.safeParse(localStorage.getItem('cart'), []);
+    return this.restoreFiles(this.safeParse(localStorage.getItem('cart'), []));
   }
 
   public updateCart(items: any[]): void {
-    localStorage.setItem('cart', JSON.stringify(items));
-    this.cartItems.next([...items]);
+    this.absorbFiles(items);
+    localStorage.setItem('cart', JSON.stringify(items, this.noFiles));
+    this.cartItems.next(this.restoreFiles([...items]));
   }
 
   public loadCart(): void {
@@ -424,6 +498,10 @@ export class CartService {
     return this.http.get(`${this.orderUrl}/load_held_order/${holdId}`);
   }
 
+    loadHeldOrderGiver(holdId: number): Observable<any> {
+    return this.http.get(`${this.orderUrl}/load_held_order_giver/${holdId}`);
+  }
+
   getHeldCarts(): Observable<any[]> {
     return this.http.get<any[]>(`${this.orderUrl}/held_orders`);
   }
@@ -432,7 +510,7 @@ export class CartService {
     return this.http.get(`${this.orderUrl}/load_held_order/${holdId}`);
   }
 
-  trackOrder(holdId: number): Observable<any> {
+  trackOrder(holdId: any): Observable<any> {
     return this.http.get(`${this.orderUrl}/track_order/${holdId}`);
   }
 
@@ -477,7 +555,7 @@ export class CartService {
   }
 
   private saveMultiOrders(orders: any[]): void {
-    localStorage.setItem(this.multiOrderStorageKey, JSON.stringify(orders));
+    localStorage.setItem(this.multiOrderStorageKey, JSON.stringify(orders, this.noFiles));
   }
 
   private generateMultiOrderId(): string {
@@ -635,7 +713,7 @@ export class CartService {
   }
 
   private saveCompletedMultiOrders(orders: any[]): void {
-    localStorage.setItem('pos_completed_orders', JSON.stringify(orders));
+    localStorage.setItem('pos_completed_orders', JSON.stringify(orders, this.noFiles));
   }
 
   public addCompletedMultiOrder(order: any): void {
@@ -675,7 +753,7 @@ public getSavedCarts(): any[] {
  * Save all saved carts
  */
 private persistSavedCarts(carts: any[]): void {
-  localStorage.setItem(this.savedCartsStorageKey, JSON.stringify(carts));
+  localStorage.setItem(this.savedCartsStorageKey, JSON.stringify(carts, this.noFiles));
 }
 
 /**

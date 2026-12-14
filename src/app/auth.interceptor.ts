@@ -27,6 +27,7 @@ export class AuthInterceptor implements HttpInterceptor {
 
     return next.handle(cloned).pipe(
       tap((response: HttpResponse<any>) => {
+        if (req.url.includes('/api/chat/')) return;   // no "Data saved" pop-ups for chat messages
         switch (response.status) {
           case 201:
             this.toastr.success(null, 'Data saved successfully');

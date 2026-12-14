@@ -1,0 +1,331 @@
+<div class="report-container" *blockUI="'loading'">
+
+  <!-- HEADER -->
+  <div class="report-header">
+    <div class="header-content">
+      <div class="company-info">
+        <h1>🏢 Assempahfie Graphics</h1>
+        <p class="company-tagline">Premium Printing &amp; Graphics Services</p>
+        <p class="company-details">📍 Kokomlemle, Accra | 📞 0243210009 | 📧 asempahfie@gmail.com</p>
+      </div>
+      <div class="report-title">
+        <h2>🖨️ Print Job Report</h2>
+        <p>Every job the Windows spooler recorded</p>
+        <p>Generated on: {{ getCurrentDateTime() }}</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <div class="filter-section card">
+    <div class="card-header" (click)="showFilters = !showFilters">
+      <h5><i class="fa fa-filter"></i> Filters</h5>
+      <i class="fa" [ngClass]="{'fa-chevron-down': !showFilters, 'fa-chevron-up': showFilters}"></i>
+    </div>
+
+    <div class="card-body" *ngIf="showFilters">
+      <form [formGroup]="reportForm" class="filter-form">
+
+        <div class="quick-range-bar">
+          <span class="quick-range-label"><i class="fa fa-clock-o"></i> Quick Range:</span>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'daily'"   (click)="setDateRange('daily')">Today</button>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'weekly'"  (click)="setDateRange('weekly')">Last 7 days</button>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'monthly'" (click)="setDateRange('monthly')">This month</button>
+          <button type="button" class="btn-range" [class.active]="selectedRangePreset === 'yearly'"  (click)="setDateRange('yearly')">This year</button>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label><i class="fa fa-calendar"></i> Date From</label>
+            <input type="date" class="form-control" formControlName="date_from" (change)="onManualDateChange()">
+          </div>
+          <div class="form-group">
+            <label><i class="fa fa-calendar"></i> Date To</label>
+            <input type="date" class="form-control" formControlName="date_to" (change)="onManualDateChange()">
+          </div>
+          <div class="form-group">
+            <label><i class="fa fa-print"></i> Printer</label>
+            <select class="form-control" formControlName="printer">
+              <option value="">All printers</option>
+              <option *ngFor="let p of printerOptions" [value]="p">{{ p }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label><i class="fa fa-desktop"></i> Computer</label>
+            <select class="form-control" formControlName="computer">
+              <option value="">All computers</option>
+              <option *ngFor="let c of computerOptions" [value]="c">{{ c }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label><i class="fa fa-user"></i> User (contains)</label>
+            <input type="text" class="form-control" formControlName="user" placeholder="e.g. kofi">
+          </div>
+          <div class="form-group">
+            <label><i class="fa fa-file-text-o"></i> Document (contains)</label>
+            <input type="text" class="form-control" formControlName="document" placeholder="e.g. invoice">
+          </div>
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox" formControlName="ignore_test_pages">
+          Ignore Windows test pages
+        </label>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="button" (click)="generateReport()">
+            <i class="fa fa-search"></i> Run Report
+          </button>
+          <button class="btn btn-secondary" type="button" (click)="clearFilters()">
+            <i class="fa fa-times"></i> Clear
+          </button>
+          <button class="btn btn-secondary" type="button" (click)="goBack()">
+            <i class="fa fa-arrow-left"></i> Back
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-grid" *ngIf="hasData">
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-print"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ totJobs | number }}</div>
+        <div class="stat-label">Total Jobs</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-file-text-o"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ totPages | number }}</div>
+        <div class="stat-label">Total Pages</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-database"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ fmtBytes(totBytes) }}</div>
+        <div class="stat-label">Total Size</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-print"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ printers.length }}</div>
+        <div class="stat-label">Printers</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-desktop"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ computers.length }}</div>
+        <div class="stat-label">Computers</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><i class="fa fa-user"></i></div>
+      <div class="stat-info">
+        <div class="stat-value">{{ users.length }}</div>
+        <div class="stat-label">Users</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT -->
+  <div class="action-bar" *ngIf="hasData">
+    <div></div>
+    <div class="action-buttons">
+      <button class="btn btn-success" (click)="exportToExcel()"><i class="fa fa-file-excel-o"></i> Excel</button>
+      <button class="btn btn-primary" (click)="printReport()"><i class="fa fa-print"></i> Print</button>
+      <button class="btn btn-danger" (click)="downloadPDF()"><i class="fa fa-file-pdf-o"></i> PDF</button>
+    </div>
+  </div>
+
+  <!-- PRINTABLE CONTENT -->
+  <div id="reportContent" *ngIf="hasData; else noData">
+
+    <div class="report-print-header">
+      <h1>Assempahfie Graphics</h1>
+      <h3>Print Job Report</h3>
+      <p>Period: {{ dateFrom | date:'dd/MM/yyyy' }} — {{ dateTo | date:'dd/MM/yyyy' }}</p>
+    </div>
+
+    <div class="summary-cards">
+      <div class="summary-card">
+        <div class="summary-value">{{ totJobs | number }}</div>
+        <div class="summary-label">Jobs</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-value">{{ totPages | number }}</div>
+        <div class="summary-label">Pages</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-value">{{ fmtBytes(totBytes) }}</div>
+        <div class="summary-label">Size</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-value">{{ printers.length }}</div>
+        <div class="summary-label">Printers</div>
+      </div>
+    </div>
+
+    <!-- Daily -->
+    <div class="department-breakdown">
+      <h4><i class="fa fa-calendar"></i> Daily</h4>
+      <div class="table-responsive">
+        <table class="orders-table">
+          <thead>
+            <tr><th>Date</th><th>Jobs</th><th>Pages</th><th>Size</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of daily">
+              <td>{{ r.date | date:'EEE, dd MMM yyyy' }}</td>
+              <td>{{ r.jobs | number }}</td>
+              <td>{{ r.pages | number }}</td>
+              <td>{{ fmtBytes(r.bytes) }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td><strong>TOTAL</strong></td>
+              <td><strong>{{ totJobs | number }}</strong></td>
+              <td><strong>{{ totPages | number }}</strong></td>
+              <td><strong>{{ fmtBytes(totBytes) }}</strong></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- Printers -->
+    <div class="department-breakdown" *ngIf="printers.length > 0">
+      <h4><i class="fa fa-print"></i> By printer</h4>
+      <div class="table-responsive">
+        <table class="orders-table">
+          <thead>
+            <tr><th>Printer</th><th>Jobs</th><th>Pages</th><th>Size</th><th>Last print</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let p of printers">
+              <td><strong>{{ p.printer_name }}</strong></td>
+              <td>{{ p.jobs | number }}</td>
+              <td>{{ p.pages | number }}</td>
+              <td>{{ fmtBytes(p.bytes) }}</td>
+              <td>{{ p.last_print || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Computers -->
+    <div class="department-breakdown" *ngIf="computers.length > 0">
+      <h4><i class="fa fa-desktop"></i> By computer</h4>
+      <div class="table-responsive">
+        <table class="orders-table">
+          <thead>
+            <tr><th>Computer</th><th>Jobs</th><th>Pages</th><th>Last print</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let c of computers">
+              <td><strong>{{ c.computer_name }}</strong></td>
+              <td>{{ c.jobs | number }}</td>
+              <td>{{ c.pages | number }}</td>
+              <td>{{ c.last_print || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Users -->
+    <div class="department-breakdown" *ngIf="users.length > 0">
+      <h4><i class="fa fa-user"></i> By user</h4>
+      <div class="table-responsive">
+        <table class="orders-table">
+          <thead>
+            <tr><th>User</th><th>Jobs</th><th>Pages</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let u of users">
+              <td><strong>{{ u.user_name }}</strong></td>
+              <td>{{ u.jobs | number }}</td>
+              <td>{{ u.pages | number }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="report-footer">
+      <p>Generated by: <strong>{{ user?.[0]?.firstname || '' }} {{ user?.[0]?.lastname || '' }}</strong></p>
+      <p>Date: {{ getCurrentDateTime() }}</p>
+    </div>
+  </div>
+
+  <!-- DETAILS (not printed) -->
+  <div class="card details-card" *ngIf="hasData">
+    <div class="card-header no-click">
+      <h5><i class="fa fa-list"></i> Job details</h5>
+    </div>
+    <div class="card-body">
+      <div class="details-toolbar">
+        <div></div>
+        <div class="search-box">
+          <i class="fa fa-search"></i>
+          <input type="text" class="form-control"
+                 placeholder="Search document, printer, computer, user..."
+                 (input)="onSearchChange($event)">
+        </div>
+      </div>
+
+      <p class="muted-note" *ngIf="rowsTruncated">
+        Showing the latest 500 printer jobs. Narrow the dates or filters to see the rest.
+      </p>
+
+      <div class="table-responsive scroll-box">
+        <table class="orders-table">
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Computer</th>
+              <th>Printer</th>
+              <th>Document</th>
+              <th>User</th>
+              <th>Pages</th>
+              <th>Size</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of viewRows">
+              <td>{{ r.event_time }}</td>
+              <td>{{ r.computer_name }}</td>
+              <td>{{ r.printer_name }}</td>
+              <td>{{ r.document_name }}</td>
+              <td>{{ r.user_name }}</td>
+              <td>{{ r.pages_printed }}</td>
+              <td>{{ fmtBytes(r.size_bytes) }}</td>
+            </tr>
+            <tr *ngIf="viewRows.length === 0">
+              <td colspan="7" class="empty-cell">No printer jobs match.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <ng-template #noData>
+    <div class="no-data">
+      <i class="fa fa-inbox fa-4x"></i>
+      <h3>{{ hasRun ? 'No printer jobs for this period' : 'No report yet' }}</h3>
+      <p *ngIf="!hasRun">Pick a date range and click "Run Report".</p>
+      <p *ngIf="hasRun">No jobs were found. Try a wider date range or clear the filters.</p>
+    </div>
+  </ng-template>
+</div>

@@ -5,12 +5,15 @@
     <div class="btn-group">
       <div class="row">
 
-        <div class="col-sm-3">
-          <h3 class="user-name">
-            {{ user?.[0]?.firstname }} {{ user?.[0]?.lastname }}
-          </h3>
-        </div>
 
+       <div class="col-sm-3">
+  <h3 class="user-name">
+    {{ user?.[0]?.firstname }} {{ user?.[0]?.lastname }}
+    <!-- <span *ngIf="[18, 6894].includes(user?.[0]?.id)">
+      🎂 Happy Birthday! 🎉
+    </span> -->
+  </h3>
+</div>
         <!-- <div class="col-sm-3">
           <button class="btn btn-info" (click)="openPopup2()">Manager</button><br><br>
         </div> -->
@@ -84,6 +87,21 @@
                   <i class="fa fa-spinner fa-spin"></i> Saving...
                 </span>
               </div>
+              <!-- Files for the printing staff (PDF, images, ZIP, Word, Excel, design files) -->
+              <div class="item-files" style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+                <label class="btn btn-sm btn-outline-secondary mb-0" style="padding: 1px 8px; font-size: 11px; cursor: pointer;"
+                       title="Attach files: PDF, images, ZIP, Word, Excel, design files (max {{ maxFileMB }} MB each)">
+                  <i class="fa fa-paperclip"></i> Files
+                  <input type="file" multiple hidden [accept]="fileAccept" (change)="onFilesPicked($event, item)" />
+                </label>
+                <span *ngFor="let f of itemFiles(item); let fi = index"
+                      [title]="f.name + ' (' + fileSizeText(f.size) + ')'"
+                      style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 0 6px; font-size: 11px; white-space: nowrap;">
+                  {{ fileIcon(f.name) }} {{ f.name.length > 16 ? (f.name | slice:0:14) + '…' : f.name }}
+                  <i class="fa fa-times" style="cursor: pointer; color: #dc2626; margin-left: 3px;"
+                     title="Remove this file" (click)="removeItemFile(item, fi)"></i>
+                </span>
+              </div>
             </td>
             <td>
               <div class="qty-wrapper">
@@ -124,7 +142,7 @@
             </td>
             <td>
               <button 
-                class="btn btn-danger btn-sm"
+                class="btn btn-danger btn-sm"  *ngIf="item.confirmed == false  || isHeldOrder==false"
                 (click)="removeFromCart(item)">
                 🗑️
               </button>

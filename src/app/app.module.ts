@@ -96,15 +96,18 @@ import { CustomerLayoutComponent } from './customer-layout/customer-layout.compo
 import { CategoryComponent } from './cutomer/category/category.component';
 
 // ✅ Import ChatModule
-import { ChatModule } from './chat/chat.module';
+// import { ChatModule } from './chat/chat.module';
 
 // ✅ Import Chat Component (if needed for declarations)
-import { ChatComponent } from './chat/chat.component';
+// import { ChatComponent } from './chat/chat.component';
 import { SendBulkMessageComponent } from './send-bulk-message/send-bulk-message.component';
 import { MessageReportComponent } from './message-report/message-report.component';
-import { ViewUvDtfComponent } from './view-uv-dtf/view-uv-dtf.component';
+// import { ViewUvDtfComponent } from './view-uv-dtf/view-uv-dtf.component';
 import { BundlePackagesComponent } from './bundle-packages/bundle-packages.component';
 import { TrackOrderComponent } from './track-order/track-order.component';
+import { PrintOutReportComponent } from './print-out-report/print-out-report.component';
+import { ComparisonPrintReportComponent } from './comparison-print-report/comparison-print-report.component';
+import { ChatWidgetComponent } from './chat-widget/chat-widget.component';
 
 @NgModule({
   declarations: [
@@ -124,9 +127,12 @@ import { TrackOrderComponent } from './track-order/track-order.component';
     ViewDtfOrderComponent,
     GiversTabComponent,
     CustomerLayoutComponent,
-    ViewUvDtfComponent,
+
     BundlePackagesComponent,
     TrackOrderComponent,
+    ChatWidgetComponent,     // team chat bubble (app.component.html)
+  
+
    
     
     // ❌ Remove ChatComponent from declarations if it's already in ChatModule
@@ -142,7 +148,7 @@ import { TrackOrderComponent } from './track-order/track-order.component';
     RestaurantModule,
     PosModule,
     // ✅ Add ChatModule here
-    ChatModule,
+  
     RouterModule.forRoot(AppRoutes,{
       // useHash: true
     }),
